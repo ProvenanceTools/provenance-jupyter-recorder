@@ -30,17 +30,17 @@
     "outputDir": "provjup/labextension"
   },
   "dependencies": {
-    "@jupyterlab/application": "^4.4.0",
-    "@jupyterlab/apputils": "^4.5.0",
-    "@jupyterlab/coreutils": "^6.4.0",
-    "@jupyterlab/fileeditor": "^4.4.0",
-    "@jupyterlab/notebook": "^4.4.0",
-    "@jupyterlab/services": "^7.4.0",
-    "@jupyterlab/statusbar": "^4.4.0",
+    "@jupyterlab/application": "4.4.5",
+    "@jupyterlab/apputils": "4.5.5",
+    "@jupyterlab/coreutils": "6.4.5",
+    "@jupyterlab/fileeditor": "4.4.5",
+    "@jupyterlab/notebook": "4.4.5",
+    "@jupyterlab/services": "7.4.5",
+    "@jupyterlab/statusbar": "4.4.5",
     "@provenance/log-core": "file:vendor/provenance/packages/log-core"
   },
   "devDependencies": {
-    "@jupyterlab/builder": "^4.4.0",
+    "@jupyterlab/builder": "4.4.5",
     "eslint": "^9.39.5",
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",
@@ -51,5 +51,34 @@
     "jupyter",
     "jupyterlab",
     "jupyterlab-extension"
-  ]
+  ],
+  "overrides": {
+    "@jupyterlab/application": "$@jupyterlab/application",
+    "@jupyterlab/apputils": "$@jupyterlab/apputils",
+    "@jupyterlab/attachments": "4.4.5",
+    "@jupyterlab/cells": "4.4.5",
+    "@jupyterlab/codeeditor": "4.4.5",
+    "@jupyterlab/codemirror": "4.4.5",
+    "@jupyterlab/coreutils": "$@jupyterlab/coreutils",
+    "@jupyterlab/docmanager": "4.4.5",
+    "@jupyterlab/docregistry": "4.4.5",
+    "@jupyterlab/documentsearch": "4.4.5",
+    "@jupyterlab/filebrowser": "4.4.5",
+    "@jupyterlab/fileeditor": "$@jupyterlab/fileeditor",
+    "@jupyterlab/lsp": "4.4.5",
+    "@jupyterlab/nbformat": "4.4.5",
+    "@jupyterlab/notebook": "$@jupyterlab/notebook",
+    "@jupyterlab/observables": "5.4.5",
+    "@jupyterlab/outputarea": "4.4.5",
+    "@jupyterlab/rendermime": "4.4.5",
+    "@jupyterlab/rendermime-interfaces": "3.12.5",
+    "@jupyterlab/services": "$@jupyterlab/services",
+    "@jupyterlab/settingregistry": "4.4.5",
+    "@jupyterlab/statedb": "4.4.5",
+    "@jupyterlab/statusbar": "$@jupyterlab/statusbar",
+    "@jupyterlab/toc": "6.4.5",
+    "@jupyterlab/translation": "4.4.5",
+    "@jupyterlab/ui-components": "4.4.5",
+    "webpack": "5.94.0"
+  }
 }

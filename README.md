@@ -337,6 +337,48 @@ symlink `labextension develop` creates (HTTP 403), and the extension does not lo
 `develop` there: `pip install -e .` installs a copy, so rerun it after rebuilding. Jupyter
 Server 2.21.1 serves the symlink.
 
+### Which JupyterLab we build against: 4.4.5
+
+`provjup` is built against **JupyterLab 4.4.5**, the oldest version a target course runs (Data
+101 and 102; Data 100 runs 4.5.0). JupyterLab's own guidance is to build an extension against the
+oldest version it supports, and newer 4.x versions load it unchanged.
+
+**Why it matters.** When `jupyter labextension build` packages the extension, it records the
+version of each shared JupyterLab package it was built with as the minimum the extension needs.
+Built with newer packages, the extension asked for 4.5 or later, and on 4.4.5 the browser console
+showed "Unsatisfied version" warnings. It still recorded, but only because JupyterLab fell back to
+its own copies. TypeScript also checked our code against the newer packages, so a JupyterLab API
+added after 4.4 would have compiled and tested cleanly, then failed for Data 101 and 102 students.
+
+**How it is pinned** (`package.json`):
+
+- The `@jupyterlab` packages we import, and `@jupyterlab/builder`, are pinned to the exact
+  versions JupyterLab 4.4.5 ships (most are 4.4.5; `apputils` is 4.5.5, `coreutils` 6.4.5 and
+  `services` 7.4.5). Exact, not `~`: a later 4.4 patch would raise the minimum above 4.4.5.
+- `overrides` pins every other `@jupyterlab` package they pull in, such as `nbformat` and
+  `codeeditor`. Without it npm resolves those to the newest 4.x. The versions come from the
+  `resolutions` list in JupyterLab 4.4.5's `share/jupyter/lab/static/package.json`.
+- Lumino is not pinned: JupyterLab accepts any Lumino 2.x.
+- **Build with exactly JupyterLab 4.4.5.** The minimum the built extension declares comes from the
+  JupyterLab that runs `jupyter labextension build`, not from `node_modules`: built in 4.5.0 it asked
+  for `^4.5.0`. That JupyterLab also refuses an older builder ("Extensions require a devDependency
+  on @jupyterlab/builder@^4.4.10", from 4.4.10). So the `jupyter` that `npm run build` uses must be
+  4.4.5, and `pyproject.toml` pins it for `pip install .` builds. The `node_modules` pins above keep
+  typecheck honest. To try the extension on a newer JupyterLab, build in a 4.4.5 environment, then
+  `pip install -e .` in the other one: installing copies the built files. Students are not
+  affected: they install a wheel with the extension already built.
+
+**Rules:**
+
+- Do not upgrade an `@jupyterlab` package on its own. To move the minimum, for example when every
+  course runs 4.5, re-pin all of them and the `overrides` from that version's `resolutions`, then
+  rerun the browser and Otter checks on it.
+- To check the build, look in `provjup/labextension/static/` for the versions it declares: `[1,4,4,5]`
+  (`^4.4.5`), `[1,6,4,5]` and `[1,7,4,5]`. Nothing newer should appear.
+- "Unsatisfied version" warnings can come from other extensions in the same JupyterLab. For
+  example, `@jupyter-widgets/jupyterlab-manager`, installed with Otter, is built against 4.6.2 and
+  warns on 4.4.5 and 4.5.0. Those are not `provjup`'s.
+
 Each npm command also has a `make` target (`make test`, `make lint` and so on).
 `make vectors` regenerates the conformance fixtures from a monorepo checkout set in
 `PROVENANCE_REPO`.
