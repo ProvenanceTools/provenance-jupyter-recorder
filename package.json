@@ -78,6 +78,7 @@
     "@jupyterlab/statusbar": "$@jupyterlab/statusbar",
     "@jupyterlab/toc": "6.4.5",
     "@jupyterlab/translation": "4.4.5",
-    "@jupyterlab/ui-components": "4.4.5"
+    "@jupyterlab/ui-components": "4.4.5",
+    "webpack": "5.94.0"
   }
 }

@@ -359,6 +359,14 @@ added after 4.4 would have compiled and tested cleanly, then failed for Data 101
   `codeeditor`. Without it npm resolves those to the newest 4.x. The versions come from the
   `resolutions` list in JupyterLab 4.4.5's `share/jupyter/lab/static/package.json`.
 - Lumino is not pinned: JupyterLab accepts any Lumino 2.x.
+- **Build with exactly JupyterLab 4.4.5.** The minimum the built extension declares comes from the
+  JupyterLab that runs `jupyter labextension build`, not from `node_modules`: built in 4.5.0 it asked
+  for `^4.5.0`. That JupyterLab also refuses an older builder ("Extensions require a devDependency
+  on @jupyterlab/builder@^4.4.10", from 4.4.10). So the `jupyter` that `npm run build` uses must be
+  4.4.5, and `pyproject.toml` pins it for `pip install .` builds. The `node_modules` pins above keep
+  typecheck honest. To try the extension on a newer JupyterLab, build in a 4.4.5 environment, then
+  `pip install -e .` in the other one: installing copies the built files. Students are not
+  affected: they install a wheel with the extension already built.
 
 **Rules:**
 
