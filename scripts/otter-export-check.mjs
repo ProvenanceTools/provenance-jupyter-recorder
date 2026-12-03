@@ -170,7 +170,10 @@ async function connect(debugPort) {
 }
 
 const CTRL = process.platform === 'darwin' ? 4 : 2;
-const cell = (index) => `document.querySelectorAll('.jp-Notebook .jp-Cell')[${index}]`;
+// Code cells by position: 0 setup, 1 Q1, 2 export. Counting all cells is not reliable: with
+// Data 101's extensions on JupyterLab 4.4.5, the page does not list the first markdown cell
+// where 4.5.0 does.
+const codeCell = (index) => `document.querySelectorAll('.jp-Notebook .jp-CodeCell')[${index}]`;
 
 /** The student's session: type the answer, save, run setup, answer and export. */
 async function studentSession(cdp, base, hw) {
@@ -180,7 +183,7 @@ async function studentSession(cdp, base, hw) {
     'provjup to start recording hw1 (is it installed and built?)',
   );
   await waitFor(
-    () => cdp.evaluate(`document.querySelectorAll('.jp-Notebook .jp-Cell').length >= 5`),
+    () => cdp.evaluate(`document.querySelectorAll('.jp-Notebook .jp-CodeCell').length >= 3`),
     'the notebook to open',
   );
   await waitFor(
@@ -192,7 +195,7 @@ async function studentSession(cdp, base, hw) {
     120_000,
   );
 
-  await cdp.evaluate(`${cell(2)}.querySelector('.cm-content').focus()`);
+  await cdp.evaluate(`${codeCell(1)}.querySelector('.cm-content').focus()`);
   await sleep(300);
   for (const ch of ANSWER) {
     await cdp.send('Input.insertText', { text: ch });
@@ -208,16 +211,16 @@ async function studentSession(cdp, base, hw) {
   );
   await sleep(2000); // the log writer flushes about every second
 
-  for (const index of [1, 2, 4]) {
-    await cdp.evaluate(`${cell(index)}.querySelector('.cm-content').focus()`);
+  for (const index of [0, 1, 2]) {
+    await cdp.evaluate(`${codeCell(index)}.querySelector('.cm-content').focus()`);
     await sleep(300);
     await cdp.key('Enter', 'Enter', 13, CTRL); // run the cell, stay on it
     await waitFor(
       () =>
         cdp.evaluate(
-          `/\\[[0-9]+\\]/.test(${cell(index)}.querySelector('.jp-InputPrompt').innerText)`,
+          `/\\[[0-9]+\\]/.test(${codeCell(index)}.querySelector('.jp-InputPrompt').innerText)`,
         ),
-      `cell ${index} to run`,
+      `code cell ${index} to run`,
       120_000,
     );
   }
