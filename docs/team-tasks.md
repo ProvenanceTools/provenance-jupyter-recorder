@@ -412,6 +412,10 @@ is no Prepare Submission Bundle by decision.
 **8.1 Terminal commands.** `terminal.open` and `terminal.command` from JupyterLab terminals.
 `src/recorder/wiring/terminal-wiring.ts`, `events/terminal-payloads.ts` (stubs).
 VS Code: `wiring/terminal-wiring.ts`.
+- **Decided 2026-12-02:** `terminal.open` only, with `shell_integration: false`, and no
+  `terminal.command`, as VS Code records a terminal without shell integration. JupyterLab
+  terminals have no shell integration, and rebuilding commands from keystrokes would record
+  commands that never ran. Server-side shell integration is a possible later decision.
 
 **8.2 Git events.** The server reports raw git facts; the frontend builds `git.event`. Missing
 git is a degraded signal, never a crash. `provjup/git/probe.py`,

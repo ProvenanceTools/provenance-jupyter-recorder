@@ -11,6 +11,7 @@ import type {
   HostFacts,
   ManifestFile,
   ProvjupServer,
+  TerminalFact,
   WriteResult,
 } from '../../src/recorder/io/server-client';
 
@@ -22,6 +23,7 @@ export class FakeServer implements ProvjupServer {
   manifests: ManifestFile[] = [];
   host: HostFacts = { hostname: 'jupyter-student', username: 'jovyan', platform: 'Linux' };
   inventory: ExtensionInventory = { lab: [], server: [] };
+  terminalFacts: TerminalFact[] = [];
   /** Fail this many upcoming appends without writing. */
   failNext = 0;
   /** Write this many upcoming appends but report a network error, as a lost reply would. */
@@ -51,6 +53,10 @@ export class FakeServer implements ProvjupServer {
 
   extensions(): Promise<FetchResult<ExtensionInventory>> {
     return Promise.resolve({ ok: true, value: this.inventory });
+  }
+
+  terminals(): Promise<FetchResult<TerminalFact[]>> {
+    return Promise.resolve({ ok: true, value: this.terminalFacts });
   }
 
   appendLog(dir: string, file: string, offset: number, data: string): Promise<AppendResult> {
