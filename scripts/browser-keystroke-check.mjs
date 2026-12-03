@@ -6,7 +6,8 @@
 // dev build trusts), starts JupyterLab and headless Chrome, turns on the extension's
 // keystroke timing before the page loads (src/recorder/perf/keystroke-timing.ts), types real
 // keystrokes through the DevTools Protocol, and reads back every handler's duration. It also
-// checks that the log chain-validates and holds one doc.change per keystroke.
+// checks that the log chain-validates and holds one doc.change per keystroke, and that each
+// session has an ext.snapshot and a verifying signed checkpoint per 100 entries.
 //
 // Exits 1 if any p99 is over budget or the recording is wrong. Run it before a release, on
 // the build you mean to ship: npm run build, then this script.
@@ -183,7 +184,7 @@ function percentile(sorted, p) {
 }
 
 /** Opens a document, types into the end of its last editor, and returns handler durations. */
-async function typeInto(cdp, base, docPath, editorSelector) {
+async function typeInto(cdp, base, hw, docPath, editorSelector) {
   // `?reset` opens the document alone, so earlier documents are not restored beside it.
   await cdp.send('Page.navigate', { url: `${base}/lab/tree/hw1/${docPath}?reset` });
   await waitFor(
@@ -210,12 +211,12 @@ async function typeInto(cdp, base, docPath, editorSelector) {
   const durations = await cdp.evaluate(
     `performance.getEntriesByName(${JSON.stringify(MEASURE)}).map((e) => e.duration)`,
   );
+  // Wait for the save on disk. JupyterLab's dirty marker is not reliable for this: it can stay
+  // on other parts of the page, which left this check waiting until it timed out.
+  const file = path.join(hw, docPath);
+  const before = fs.statSync(file).mtimeMs;
   await cdp.key('s', 'KeyS', 83, process.platform === 'darwin' ? 4 : 2);
-  await waitFor(
-    async () => (await cdp.evaluate(`!document.querySelector('.jp-mod-dirty')`)) === true,
-    `${docPath} to finish saving`,
-    30_000,
-  );
+  await waitFor(() => fs.statSync(file).mtimeMs > before, `${docPath} to finish saving`, 30_000);
   return durations ?? [];
 }
 
@@ -252,7 +253,28 @@ async function checkLog(hw) {
       if (e.kind === 'doc.change') counts[e.data.path] = (counts[e.data.path] ?? 0) + 1;
     }
   }
-  return { chainOk, counts };
+  // Each session: an ext.snapshot (8.5), and a checkpoint per 100 entries, each verifying
+  // against the session key and matching the log (7.2).
+  const sessions = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.slog'))) {
+    const parsed = lc.parseEntries(fs.readFileSync(path.join(dir, file), 'utf8'));
+    if (!parsed.ok) continue;
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, `${file}.meta`), 'utf8'));
+    let verified = 0;
+    for (const cp of meta.checkpoints) {
+      const entry = parsed.value.find((e) => e.seq === cp.seq);
+      if (entry?.hash === cp.hash && (await lc.verifyCheckpoint(cp, meta.session_pubkey)))
+        verified++;
+    }
+    sessions.push({
+      file,
+      entries: parsed.value.length,
+      checkpoints: meta.checkpoints.length,
+      verified,
+      snapshot: parsed.value.some((e) => e.kind === 'ext.snapshot'),
+    });
+  }
+  return { chainOk, counts, sessions };
 }
 
 // ---------------------------------------------------------------- main
@@ -320,7 +342,10 @@ async function main() {
     console.log(`\nKeystroke handler time in real JupyterLab (${KEYSTROKES} keystrokes each):`);
     const results = [];
     for (const [label, docPath, selector] of documents) {
-      results.push({ docPath, ...summarize(label, await typeInto(cdp, base, docPath, selector)) });
+      results.push({
+        docPath,
+        ...summarize(label, await typeInto(cdp, base, hw, docPath, selector)),
+      });
     }
     await cdp.send('Page.navigate', { url: 'about:blank' });
     await sleep(2000);
@@ -337,10 +362,24 @@ async function main() {
       }
     }
     if (!log.chainOk) problems.push('a log failed to parse or chain-validate');
+    for (const s of log.sessions) {
+      if (!s.snapshot) problems.push(`${s.file}: no ext.snapshot`);
+      if (s.verified !== s.checkpoints) problems.push(`${s.file}: a checkpoint does not verify`);
+      // The last one may still be signing when the page closes (best effort, as in VS Code).
+      if (s.checkpoints < Math.floor(s.entries / 100) - 1) {
+        problems.push(`${s.file}: ${s.checkpoints} checkpoints for ${s.entries} entries`);
+      }
+    }
     console.log(
       `\nLog: chain ${log.chainOk ? 'valid' : 'INVALID'}; doc.change per file`,
       log.counts,
     );
+    for (const s of log.sessions) {
+      console.log(
+        `  ${s.file}: ${s.entries} entries, ${s.verified}/${s.checkpoints} checkpoints verify, ` +
+          `ext.snapshot ${s.snapshot ? 'yes' : 'NO'}`,
+      );
+    }
     if (problems.length > 0) {
       console.log('\nFAILED:\n  ' + problems.join('\n  '));
       process.exitCode = 1;
