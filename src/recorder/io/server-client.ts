@@ -25,7 +25,8 @@ export interface HostFacts {
 export type AppendResult =
   | { kind: 'ok'; size: number }
   | { kind: 'offset_mismatch'; size: number }
-  | { kind: 'error'; message: string };
+  /** `diskFull`: the server said the disk or quota is full (`provjup/api/write_errors.py`). */
+  | { kind: 'error'; message: string; diskFull?: boolean };
 
 export type FetchResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -109,7 +110,9 @@ export class ServerClient implements ProvjupServer {
       return { kind: 'offset_mismatch', size };
     const message =
       typeof parsed?.['error'] === 'string' ? parsed['error'] : `HTTP ${response.status}`;
-    return { kind: 'error', message };
+    return parsed?.['disk_full'] === true
+      ? { kind: 'error', message, diskFull: true }
+      : { kind: 'error', message };
   }
 
   async writeFile(dir: string, file: string, data: string): Promise<WriteResult> {

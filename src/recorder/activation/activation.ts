@@ -9,6 +9,7 @@
 import type { Clock } from '../../core/index';
 import type { HostFacts, ProvjupServer } from '../io/server-client';
 import type { Timers } from '../io/session-writer';
+import type { DegradeReason } from '../failure/disk-full-handler';
 import { startRecordingSession, type SessionProblem } from '../session/recording-session';
 import { SessionRegistry } from '../session/session-registry';
 import { discoverManifests, type ManifestSkip } from './manifest-discovery';
@@ -21,6 +22,8 @@ export interface ActivationDeps {
   rootPubkeyHex?: string;
   timers?: Timers;
   onProblem?: (root: string, problem: SessionProblem) => void;
+  /** Told once per session that goes into degraded mode (7.7). */
+  onDegraded?: (root: string, reason: DegradeReason) => void;
 }
 
 export interface ActivationOutcome {
@@ -59,6 +62,9 @@ export async function activate(deps: ActivationDeps): Promise<ActivationOutcome>
         ...(deps.timers !== undefined ? { timers: deps.timers } : {}),
         ...(deps.onProblem !== undefined
           ? { onProblem: (problem: SessionProblem) => deps.onProblem?.(root, problem) }
+          : {}),
+        ...(deps.onDegraded !== undefined
+          ? { onDegraded: (reason: DegradeReason) => deps.onDegraded?.(root, reason) }
           : {}),
       });
       registry.add(session);
