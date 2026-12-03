@@ -96,7 +96,7 @@ describe('SessionWriter', () => {
     server.failNext = 1;
     await writer.flush();
     expect(server.text(PATH)).toBe('');
-    expect(problems).toEqual([{ kind: 'write_failed', message: 'network down' }]);
+    expect(problems).toEqual([{ kind: 'write_failed', message: 'network down', diskFull: false }]);
     host.emit('session.end', { reason: 'b' });
     await writer.flush();
     const entries = parsed(server);

@@ -4,7 +4,7 @@
 - POST /provjup/files/write: replace a provenance file atomically.
   Request body: {"dir": str, "file": str, "data": str}
   Responses: 200 {"size": n}; 400 {"error": reason} for a refused path or a malformed request;
-  500 {"error": reason} when the disk write fails.
+  500 {"error": reason, "disk_full": bool} when the disk write fails.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from jupyter_server.base.handlers import APIHandler
 from ..fs.atomic_write import atomic_write
 from ..fs.paths import Rejected
 from ..fs.walk import find_manifests
+from .write_errors import write_error_body
 
 
 class ManifestsHandler(APIHandler):
@@ -70,7 +71,7 @@ class FileWriteHandler(APIHandler):
             result = await loop.run_in_executor(None, atomic_write, self.root, *request)
         except OSError as error:
             self.set_status(500)
-            self.finish(json.dumps({"error": f"write failed: {error.strerror or error}"}))
+            self.finish(json.dumps(write_error_body(error)))
             return
         if isinstance(result, Rejected):
             self.set_status(400)
