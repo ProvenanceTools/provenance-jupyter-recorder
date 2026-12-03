@@ -41,6 +41,33 @@ export interface ProvjupServer {
   hostFacts(): Promise<FetchResult<HostFacts>>;
   /** The installed labextensions and server extensions, with versions. */
   extensions(): Promise<FetchResult<ExtensionInventory>>;
+  /** The server's open terminals: shell and working folder (`GET /provjup/terminals`). */
+  terminals(): Promise<FetchResult<TerminalFact[]>>;
+}
+
+export interface TerminalFact {
+  name: string;
+  shell: string;
+  /** Relative to the server root, `''` for the root; `null` if unknown or outside it. */
+  cwd: string | null;
+}
+
+/** Checks the shape of `GET /provjup/terminals`, as the server is outside this bundle. */
+export function isTerminalFacts(value: unknown): value is { terminals: TerminalFact[] } {
+  if (typeof value !== 'object' || value === null) return false;
+  const list = (value as { terminals?: unknown }).terminals;
+  return (
+    Array.isArray(list) &&
+    list.every((t: unknown) => {
+      if (typeof t !== 'object' || t === null) return false;
+      const { name, shell, cwd } = t as Record<string, unknown>;
+      return (
+        typeof name === 'string' &&
+        typeof shell === 'string' &&
+        (typeof cwd === 'string' || cwd === null)
+      );
+    })
+  );
 }
 
 function isManifestFile(value: unknown): value is ManifestFile {
@@ -137,6 +164,14 @@ export class ServerClient implements ProvjupServer {
     return isHostFacts(body.value)
       ? { ok: true, value: body.value }
       : { ok: false, message: 'malformed host response' };
+  }
+
+  async terminals(): Promise<FetchResult<TerminalFact[]>> {
+    const body = await this.request('terminals', { method: 'GET' });
+    if (!body.ok) return body;
+    return isTerminalFacts(body.value)
+      ? { ok: true, value: body.value.terminals }
+      : { ok: false, message: 'malformed terminals response' };
   }
 
   async extensions(): Promise<FetchResult<ExtensionInventory>> {
