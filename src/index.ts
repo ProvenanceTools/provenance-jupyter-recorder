@@ -4,20 +4,24 @@
  * The plugin has no settings, so it has no settings schema: students get no knobs to change.
  * On start it activates recording for every verified assignment folder
  * under the server root, records edits, cursor moves and selections in notebooks and text files
- * in those folders, records window focus changes and the installed extensions, and ends the
- * sessions when the page closes.
+ * in those folders, records window focus changes and the installed extensions, shows a
+ * "Provenance: recording" status item, and ends the sessions when the page closes.
  *
- * Not yet connected (later tasks): paste and heartbeat signals, external changes, the status
- * item, and recovery after the page reloads.
+ * Not yet connected (later tasks): paste and heartbeat signals, external changes, degraded
+ * mode, and recovery after the page reloads.
  */
 
 import type { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
 import { IEditorTracker } from '@jupyterlab/fileeditor';
 import { PageConfig } from '@jupyterlab/coreutils';
 import { INotebookTracker } from '@jupyterlab/notebook';
+import { IStatusBar } from '@jupyterlab/statusbar';
+import { Widget } from '@lumino/widgets';
 import packageJson from '../package.json';
 import { SystemClock } from './core/index';
 import { activate } from './recorder/activation/activation';
+import type { RecorderState } from './recorder/activation/recorder-state';
+import { mountStatusItem, type StatusItem } from './recorder/activation/status-bar';
 import { extSnapshotPayload } from './recorder/events/snapshot-payloads';
 import { ServerClient } from './recorder/io/server-client';
 import { browserTimers } from './recorder/io/session-writer';
@@ -33,8 +37,15 @@ const plugin: JupyterFrontEndPlugin<void> = {
   description: 'Records a tamper-evident Provenance log of notebook work.',
   autoStart: true,
   requires: [INotebookTracker, IEditorTracker],
-  activate: (app: JupyterFrontEnd, notebooks: INotebookTracker, editors: IEditorTracker): void => {
-    void start(app, notebooks, editors);
+  // Optional, so recording never depends on a status bar being present.
+  optional: [IStatusBar],
+  activate: (
+    app: JupyterFrontEnd,
+    notebooks: INotebookTracker,
+    editors: IEditorTracker,
+    statusBar: IStatusBar | null,
+  ): void => {
+    void start(app, notebooks, editors, statusBar);
   },
 };
 
@@ -42,6 +53,7 @@ async function start(
   app: JupyterFrontEnd,
   notebooks: INotebookTracker,
   editors: IEditorTracker,
+  statusBar: IStatusBar | null,
 ): Promise<void> {
   const server = new ServerClient(app.serviceManager.serverSettings);
   const outcome = await activate({
@@ -66,13 +78,28 @@ async function start(
   console.info(`${PLUGIN_ID}: recording ${roots.length} assignment(s)`, roots);
   if (roots.length === 0) return;
 
+  // As in VS Code, the item is shown only while something is recorded.
+  const state: RecorderState = {
+    roots: outcome.registry.all().map((s) => s.root),
+    refused: [],
+    degraded: false,
+  };
+  const status: StatusItem | undefined =
+    statusBar === null ? undefined : mountStatusItem(statusBar, state, () => new Widget());
+
   const documents = connectJupyterDocuments({
     sessions: () => outcome.registry.all(),
     notebooks,
     editors,
     // Only the browser check turns this on (scripts/browser-keystroke-check.mjs).
     timeKeystroke: keystrokeTimer(timingRequested(globalThis), performance),
-    onNotRecorded: (path, reason) => console.warn(`${PLUGIN_ID}: not recording ${path}: ${reason}`),
+    onNotRecorded: (path, reason) => {
+      console.warn(`${PLUGIN_ID}: not recording ${path}: ${reason}`);
+      if (!state.refused.includes(path)) {
+        state.refused = [...state.refused, path];
+        status?.update(state);
+      }
+    },
     readSavedText: async (path) => {
       try {
         const file = await app.serviceManager.contents.get(path, {
@@ -115,6 +142,7 @@ async function start(
   // session.end, which the analyzer already handles, as it does for VS Code being killed.
   window.addEventListener('pagehide', () => {
     closed = true;
+    status?.dispose();
     snapshot?.dispose();
     focus.dispose();
     documents.dispose();

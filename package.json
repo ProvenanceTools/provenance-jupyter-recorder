@@ -37,6 +37,7 @@
     "@jupyterlab/notebook": "4.4.5",
     "@jupyterlab/services": "7.4.5",
     "@jupyterlab/statusbar": "4.4.5",
+    "@lumino/widgets": "^2.7.1",
     "@provenance/log-core": "file:vendor/provenance/packages/log-core"
   },
   "devDependencies": {
