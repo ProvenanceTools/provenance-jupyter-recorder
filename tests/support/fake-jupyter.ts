@@ -84,8 +84,22 @@ export class FakeCell implements SharedCellLike {
 
 export class FakeNotebook implements SharedNotebookLike {
   readonly changed = new FakeSignal<{ cellsChange?: unknown }>();
+  readonly metadataChanged = new FakeSignal<unknown>();
 
-  constructor(public cells: FakeCell[]) {}
+  constructor(
+    public cells: FakeCell[],
+    private metadata: Record<string, unknown> = {},
+  ) {}
+
+  getMetadata(): unknown {
+    return this.metadata;
+  }
+
+  /** Set one metadata key and report it, as JupyterLab does on a kernel change. */
+  setMetadata(key: string, value: unknown): void {
+    this.metadata = { ...this.metadata, [key]: value };
+    this.metadataChanged.emit({ key, type: 'change', newValue: value });
+  }
 
   /** Replace the cell list and report it. */
   setCells(cells: FakeCell[]): void {

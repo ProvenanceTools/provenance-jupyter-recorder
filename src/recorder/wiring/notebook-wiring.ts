@@ -8,6 +8,9 @@
  * `jupyter-documents.ts` calls these methods from JupyterLab's shared-model signals.
  * Everything here is synchronous and does no I/O.
  *
+ * The notebook's language (monorepo request 9) is on its doc.open, and a later change, as when
+ * the student switches kernels, is a doc.language.
+ *
  * Not here, by design:
  * - paste, selection, focus and heartbeat events: their own modules, in Task 6;
  * - session.start / session.end: the session lifecycle, in Task 4;
@@ -25,7 +28,7 @@ import {
 import { OffsetMap } from '../../notebook/offset-map';
 import { checkCells, textView, type CellSource, type ViewProblem } from '../../notebook/text-view';
 import { viewOfSavedNotebook } from '../../notebook/view-save';
-import { docOpenPayload } from '../events/doc-events';
+import { docLanguagePayload, notebookOpenPayload } from '../events/language-payloads';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
 
@@ -36,6 +39,8 @@ export type OpenResult = { ok: true } | { ok: false; reason: ViewProblem | 'alre
 interface OpenNotebook {
   cells: CellSource[];
   map: OffsetMap;
+  /** The language last recorded for the notebook; `null` when none is known. */
+  language: string | null;
 }
 
 export class NotebookWiring {
@@ -47,16 +52,19 @@ export class NotebookWiring {
     return this.open.has(path);
   }
 
-  /** A notebook was opened. Notebooks whose cells lack unique ids are not recorded. */
-  opened(path: string, cells: readonly CellSource[]): OpenResult {
+  /**
+   * A notebook was opened. Notebooks whose cells lack unique ids are not recorded. `language`
+   * is the notebook's language (`notebookLanguage`), or `undefined` when it names none.
+   */
+  opened(path: string, cells: readonly CellSource[], language?: string): OpenResult {
     if (this.open.has(path)) return { ok: false, reason: 'already_open' };
     const problem = checkCells(cells);
     if (problem !== null) return { ok: false, reason: problem };
 
     const copy = cells.map((cell) => ({ ...cell }));
-    this.open.set(path, { cells: copy, map: new OffsetMap(copy) });
+    this.open.set(path, { cells: copy, map: new OffsetMap(copy), language: language ?? null });
 
-    this.host.emit('doc.open', docOpenPayload(path, textView(copy)));
+    this.host.emit('doc.open', notebookOpenPayload(path, textView(copy), language));
     return { ok: true };
   }
 
@@ -133,6 +141,19 @@ export class NotebookWiring {
     const saved = savedText === null ? null : viewOfSavedNotebook(savedText);
     const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(textView(notebook.cells));
     this.host.emit('doc.save', { path, sha256 });
+  }
+
+  /**
+   * The notebook's metadata changed; `language` is what it names now. A change from the language
+   * last recorded, as when the student switches kernels, is a `doc.language`. Always recorded:
+   * it is a floor event, with no capture setting.
+   */
+  languageChanged(path: string, language: string | undefined): void {
+    const notebook = this.open.get(path);
+    const next = language ?? null;
+    if (notebook === undefined || notebook.language === next) return;
+    notebook.language = next;
+    this.host.emit('doc.language', docLanguagePayload(path, next));
   }
 
   closed(path: string): void {

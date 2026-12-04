@@ -192,3 +192,38 @@ describe('NotebookWiring resynchronization', () => {
     );
   });
 });
+
+describe('NotebookWiring: language (request 9)', () => {
+  it('records the language on doc.open, and leaves it out when there is none', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('r.ipynb', cells, 'R');
+    wiring.opened('none.ipynb', cells);
+    expect(entries.map((e) => (e.data as { language?: string }).language)).toEqual([
+      'R',
+      undefined,
+    ]);
+    expect('language' in entries[1]!.data).toBe(false);
+  });
+
+  it('records doc.language only when the language changes, with null for none', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells, 'python');
+    wiring.languageChanged('hw.ipynb', 'python');
+    wiring.languageChanged('hw.ipynb', 'julia');
+    wiring.languageChanged('hw.ipynb', 'julia');
+    wiring.languageChanged('hw.ipynb', undefined);
+    wiring.languageChanged('other.ipynb', 'R');
+    expect(entries.slice(1).map((e) => [e.kind, e.data])).toEqual([
+      ['doc.language', { path: 'hw.ipynb', language: 'julia' }],
+      ['doc.language', { path: 'hw.ipynb', language: null }],
+    ]);
+  });
+
+  it('records a language that appears after an open without one', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells);
+    wiring.languageChanged('hw.ipynb', undefined);
+    wiring.languageChanged('hw.ipynb', 'python');
+    expect(entries.slice(1).map((e) => e.data)).toEqual([{ path: 'hw.ipynb', language: 'python' }]);
+  });
+});
