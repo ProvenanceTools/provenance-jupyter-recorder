@@ -525,3 +525,58 @@ describe('connectJupyterDocuments: real-time collaboration (decision 6)', () => 
     expect(env.notRecorded).toEqual([]);
   });
 });
+
+describe('connectJupyterDocuments: notebook language (request 9)', () => {
+  async function openWith(
+    env: Awaited<ReturnType<typeof setup>>,
+    metadata: Record<string, unknown>,
+  ) {
+    const notebook = new FakeNotebook([new FakeCell('a', 'code', 'x <- 1')], metadata);
+    const context = new FakeContext<SharedNotebookLike>('data100/hw1/hw1.ipynb', notebook);
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    return { notebook, widget };
+  }
+
+  const languages = (entries: readonly HashedEnvelope[]) =>
+    entries
+      .filter((e) => e.kind === 'doc.open' || e.kind === 'doc.language')
+      .map((e) => [e.kind, (e.data as { language?: string | null }).language]);
+
+  it('records a kernel switch the way JupyterLab rewrites the metadata', async () => {
+    const env = await setup();
+    const { notebook } = await openWith(env, {
+      kernelspec: { name: 'python3', language: 'python' },
+      language_info: { name: 'python', version: '3.12' },
+    });
+    // The kernel's own restart rewrites the same language: nothing to record.
+    notebook.setMetadata('language_info', { name: 'python', version: '3.12' });
+    // Switching to Julia: the spec first, then the kernel's info reply.
+    notebook.setMetadata('kernelspec', { name: 'julia-1.10', language: 'julia' });
+    notebook.setMetadata('language_info', { name: 'julia', version: '1.10' });
+    // A kernel that reports no language.
+    notebook.setMetadata('kernelspec', { name: 'odd' });
+    notebook.setMetadata('language_info', {});
+
+    expect(languages(await env.log())).toEqual([
+      ['doc.open', 'python'],
+      ['doc.language', 'julia'],
+      ['doc.language', null],
+    ]);
+  });
+
+  it('leaves the language out of doc.open when the notebook names none', async () => {
+    const env = await setup();
+    await openWith(env, {});
+    const open = (await env.log()).find((e) => e.kind === 'doc.open')!;
+    expect('language' in open.data).toBe(false);
+  });
+
+  it('stops listening to the metadata when the notebook closes', async () => {
+    const env = await setup();
+    const { notebook, widget } = await openWith(env, {});
+    widget.close();
+    expect(notebook.metadataChanged.listeners).toBe(0);
+  });
+});

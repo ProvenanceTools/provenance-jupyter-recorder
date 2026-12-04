@@ -10,6 +10,8 @@
  * - cell list change  -> doc.change (cells added, deleted, moved, or changed type)
  * - save completed    -> doc.save, hashed from the file read back from disk
  * - cursor or selection move -> selection.change, from the model's editor selections
+ * - language change   -> doc.language, from the notebook metadata JupyterLab rewrites when the
+ *                        kernel changes; doc.open carries the language the notebook opened with
  * - last view closed  -> doc.close
  *
  * Everything is typed against the small interfaces below, which JupyterLab's real objects
@@ -27,6 +29,7 @@
  */
 
 import type { CellType, CellSource } from '../../notebook/text-view';
+import { notebookLanguage } from '../events/language-payloads';
 import { normalizeDelta } from '../events/doc-events';
 import { untimed, type TimeKeystroke } from '../perf/keystroke-timing';
 import type { RecordingSession } from '../session/recording-session';
@@ -58,6 +61,10 @@ export interface SharedCellLike {
 export interface SharedNotebookLike {
   readonly cells: readonly SharedCellLike[];
   readonly changed: SignalLike<{ cellsChange?: unknown }>;
+  /** The notebook's metadata, which names its language. */
+  getMetadata(): unknown;
+  /** Fires when the metadata changes, as JupyterLab updates it when the kernel changes. */
+  readonly metadataChanged: SignalLike<unknown>;
 }
 
 export interface SharedFileLike {
@@ -166,7 +173,8 @@ function recordNotebook(
 ): DocumentRecorder | null {
   const wiring = route.session.notebooks;
   const cells = snapshotCells(shared);
-  if (cells === null || !wiring.opened(route.path, cells).ok) return null;
+  const language = notebookLanguage(shared.getMetadata());
+  if (cells === null || !wiring.opened(route.path, cells, language).ok) return null;
 
   const cellSlots = new Map<SharedCellLike, (s: unknown, a: { sourceChange?: unknown }) => void>();
   const watchCell = (cell: SharedCellLike): void => {
@@ -206,6 +214,10 @@ function recordNotebook(
   };
   context.saveState.connect(onSaveState);
 
+  const onMetadataChanged = (): void =>
+    wiring.languageChanged(route.path, notebookLanguage(shared.getMetadata()));
+  shared.metadataChanged.connect(onMetadataChanged);
+
   const cellModels = context.model.cells;
   const unwatchSelections: Unwatch | undefined =
     cellModels === undefined
@@ -217,6 +229,7 @@ function recordNotebook(
   return {
     close(): void {
       shared.changed.disconnect(onNotebookChanged);
+      shared.metadataChanged.disconnect(onMetadataChanged);
       context.saveState.disconnect(onSaveState);
       unwatchSelections?.();
       for (const [cell, slot] of cellSlots) cell.changed.disconnect(slot);
