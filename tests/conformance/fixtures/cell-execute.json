@@ -1,0 +1,446 @@
+{
+  "note": "cell.execute — one notebook cell run, emitted when the run ends (envelope t); a run-all emits one per cell. Output CONTENT is never recorded: each output is a digest of its normalized nbformat JSON. cell.outputs_clear records outputs cleared without a run. Both are gated by policy.capture.cell_execute (default true); see capture-policy.json.",
+  "normalization_note": "Before JCS: drop `transient`; on execute_result drop `execution_count` (it is the event's own field, and keeping it would make every re-run look like a changed result); join nbformat multiline strings stored as line arrays — stream `text`, and each `data` value whose MIME type is not application/json or application/*+json. An error `traceback` stays a list. Everything else, unknown keys included, is kept. bytes = UTF-8 length of the canonical JSON; sha256 = its hash; mime_types = sorted keys of `data`.",
+  "source_sha256_note": "source_sha256 is sha256 of the cell's source as UTF-8 (line arrays joined), the same text the ipynb-source-v1 view places under the cell header.",
+  "error_name_note": "error_name is present on status \"error\" only. Never the message.",
+  "max_outputs": 32,
+  "max_outputs_note": "At most max_outputs digests, the first ones in output order. output_count is always the full count, so truncation is output_count > outputs.length.",
+  "digests": [
+    {
+      "name": "stream_lines_joined",
+      "note": "Stream text as a line array.",
+      "output": {
+        "output_type": "stream",
+        "name": "stdout",
+        "text": [
+          "1\n",
+          "2\n"
+        ]
+      },
+      "digest": {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 56,
+        "sha256": "57bac70fc90cbd04eb05fad94901428cd6c7c5ca88985b22f07f90ee1ba1ce31"
+      }
+    },
+    {
+      "name": "execute_result_count_and_transient_dropped",
+      "note": "The same digest as any other run printing 42.",
+      "output": {
+        "output_type": "execute_result",
+        "execution_count": 7,
+        "data": {
+          "text/plain": [
+            "4",
+            "2"
+          ]
+        },
+        "metadata": {},
+        "transient": {
+          "display_id": "x"
+        }
+      },
+      "digest": {
+        "output_type": "execute_result",
+        "mime_types": [
+          "text/plain"
+        ],
+        "bytes": 73,
+        "sha256": "43ea13321197d754d786c0b31cebaa2190b063011c0924d22401c84d765aa2a4"
+      }
+    },
+    {
+      "name": "display_data_json_mime_kept",
+      "note": "application/json stays an array.",
+      "output": {
+        "output_type": "display_data",
+        "data": {
+          "text/plain": [
+            "<Figure>"
+          ],
+          "image/png": [
+            "iVBORw0KGgo=\n"
+          ],
+          "application/json": [
+            "a",
+            "b"
+          ]
+        },
+        "metadata": {
+          "image/png": {
+            "width": 640
+          }
+        }
+      },
+      "digest": {
+        "output_type": "display_data",
+        "mime_types": [
+          "application/json",
+          "image/png",
+          "text/plain"
+        ],
+        "bytes": 160,
+        "sha256": "a6bc4f3ce6c0b302c7c5e8695621fe530e72223efbfe0b23939646b2bb94c7a7"
+      }
+    },
+    {
+      "name": "error_traceback_list",
+      "note": "The traceback is not joined.",
+      "output": {
+        "output_type": "error",
+        "ename": "ZeroDivisionError",
+        "evalue": "division by zero",
+        "traceback": [
+          "Traceback",
+          "ZeroDivisionError: division by zero"
+        ]
+      },
+      "digest": {
+        "output_type": "error",
+        "mime_types": [],
+        "bytes": 143,
+        "sha256": "1784aa6730b04c60a44c0c5fbf878e003679fb72eb705807cc7485591e3f79d4"
+      }
+    },
+    {
+      "name": "non_ascii",
+      "note": "bytes counts UTF-8.",
+      "output": {
+        "output_type": "stream",
+        "name": "stdout",
+        "text": "π ≈ 3.14\n"
+      },
+      "digest": {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 63,
+        "sha256": "8ef643bcb1b725389f16f4d52bee7f1ef0547cfe9eea791301bf7697c4d84378"
+      }
+    },
+    {
+      "name": "not_an_output",
+      "note": "No output_type.",
+      "output": {
+        "name": "stdout",
+        "text": "x"
+      },
+      "error": "not_an_output"
+    }
+  ],
+  "capped": {
+    "note": "40 stream outputs: 32 digests, output_count 40.",
+    "outputs": [
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "2f75a03b57cc42a8121f3075481d73f43579406da0818e99a62941445d9e76c6"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "64fc2b2f663b617156013a1590a173d2c1157f6bb0524d8f841b7a41de680c8b"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "fa1e10da60b2817d571965cc255eb570c42edb5a5f333fee51b21d8691c88b67"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "a13b69c8cf065ceb8c689518984e09767810e8f33b8a6a56e86be8bea0c416ce"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "8cf82731454edb533668148218c9f495417ecc186c38efc29132066e616890b3"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "972bec48046565c1053c16bc09f507552aded3c0ee333b1b5b002e3b1986cdaf"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "8cf7938cdb5e067ea306492ba1d92a1c1dd1b63dc856189ea1c909f2af72df42"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "33da0b826ed0d5511a6ebe6ee56aa4945f557b318e3661c81d29c5b23a3e7e21"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "63500d4612d7827e2249acb778ffc44e002ee83e921dd11416127139fa25ad31"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 53,
+        "sha256": "bfcbdab767aa7c004c2a16b6db805a5c2104edf6f39ee9c4c6daf41d83a86d44"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "dcab647d46f7f8fe54fe0dbb692755809f09479b0c077d5be8bd0d6440e3cf42"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "724798a0bacd3c95333fe33232f3de178b2abbad7e93fe5eb879e49c982b8137"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "d73bf641941fe00f77012ca8b9cf3c0504c9369814cc541af412fa01fb6de5d3"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "1c0520d6b69e3ed32b528a0cd0158f8c765eb8b9371b8b8a82019d66f0092e69"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "56a907126808ba5cf4bf856445382de9fe17642ad70722d0f5951bdc15e26314"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "b465b3d2c1f1896de8d5270acf807a67d7eca09a358fe2f8b90b1d61b840c51b"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "e22df0747014a97725dd3763c0c2f3f1e201d2615f2f613ad372ba872f69619f"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "13d87b036128764e872a991b9e4c749062a5e24d1dbe46e3e937cc7eefb06407"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "e81fffa009363abcc3e543bf86a6b663318ba3baf37a9130730b922562f96c48"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "eb8fc4a4dd3574cf4f6a2f6924c6f72828e21891d2f5d02360eafdbf657220e3"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "11b861651ef23f147ff4909846f3c7604516cfe7831a52d20c24df660c0763eb"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "92079e1fed6e21f4351d8730eb27831d992023f2a47743d57d793c76a234a0b9"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "c8fdfceda01202cda490b7855d745c23d60d94cf22c86063e361ec30e9c2ed47"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "9453fe57388a0e62a4094d3db72385a93fc027bf3a82c2ef9132e0a1b2a6eda5"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "7c35e55e52d80672b799fa4ff335215b541605742d7639a0f9a3dcf31c14172c"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "e23a41dbe2bdd90d3376dcff11031fba77fcd241afd8478d4cf8d8a7db2964dd"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "905a41a22987f10c0cf16b747c846931ffd21e519f3839f9208932165bcce377"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "4dfe82a33d6989a391d9749e811fba5785580298c30dc12a5575a623bfbc72a9"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "5615ac9bb7b6aeb1b11121a76e088e753ba0d5346724ac522c9042ccd4b3f104"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "e214b7b77b74d33e1edf3e47c29752ac668baaa913ebe2c431f8b9412ec15f2a"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "1b9fa4b14bada4b7ed4f750cef33b3d2b8e87596ee7533e9625206c38319e879"
+      },
+      {
+        "output_type": "stream",
+        "mime_types": [],
+        "bytes": 54,
+        "sha256": "4aec31f9280bd19c26aea59cfd1193153e62387a735b43e5b6d729d4a33ea623"
+      }
+    ],
+    "output_count": 40
+  },
+  "source_sha256": [
+    {
+      "source": "import numpy as np\nx = 1",
+      "sha256": "b53c6b69832daa742b2c7359d216e80bbd1f7a34c5e485d96c4f474e8278a325"
+    }
+  ],
+  "events": [
+    {
+      "name": "execute_error",
+      "note": "A run that raised.",
+      "data": {
+        "path": "hw1.ipynb",
+        "cell_id": "a1b2c3",
+        "source_sha256": "95baf036f1aa2733423c14f202dbee17b0d6c29230f6484fd711c678cd64635a",
+        "execution_count": 3,
+        "started_t": 1200,
+        "status": "error",
+        "error_name": "ZeroDivisionError",
+        "outputs": [
+          {
+            "output_type": "error",
+            "mime_types": [],
+            "bytes": 143,
+            "sha256": "1784aa6730b04c60a44c0c5fbf878e003679fb72eb705807cc7485591e3f79d4"
+          }
+        ],
+        "output_count": 1
+      },
+      "canonical_json": "{\"cell_id\":\"a1b2c3\",\"error_name\":\"ZeroDivisionError\",\"execution_count\":3,\"output_count\":1,\"outputs\":[{\"bytes\":143,\"mime_types\":[],\"output_type\":\"error\",\"sha256\":\"1784aa6730b04c60a44c0c5fbf878e003679fb72eb705807cc7485591e3f79d4\"}],\"path\":\"hw1.ipynb\",\"source_sha256\":\"95baf036f1aa2733423c14f202dbee17b0d6c29230f6484fd711c678cd64635a\",\"started_t\":1200,\"status\":\"error\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 1500,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "cell.execute",
+        "data": {
+          "path": "hw1.ipynb",
+          "cell_id": "a1b2c3",
+          "source_sha256": "95baf036f1aa2733423c14f202dbee17b0d6c29230f6484fd711c678cd64635a",
+          "execution_count": 3,
+          "started_t": 1200,
+          "status": "error",
+          "error_name": "ZeroDivisionError",
+          "outputs": [
+            {
+              "output_type": "error",
+              "mime_types": [],
+              "bytes": 143,
+              "sha256": "1784aa6730b04c60a44c0c5fbf878e003679fb72eb705807cc7485591e3f79d4"
+            }
+          ],
+          "output_count": 1
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "379a567ec2784c89bb1c8c441860409c5820c8d1a8cb89f87fe92b5834c33c03"
+    },
+    {
+      "name": "execute_aborted",
+      "note": "Interrupted: no count, no outputs.",
+      "data": {
+        "path": "hw1.ipynb",
+        "cell_id": "d4e5f6",
+        "source_sha256": "8c8445581ef449ffee8073167edceec5073971ff8e049d8b754c652b1ccc272c",
+        "execution_count": null,
+        "started_t": 200,
+        "status": "aborted",
+        "outputs": [],
+        "output_count": 0
+      },
+      "canonical_json": "{\"cell_id\":\"d4e5f6\",\"execution_count\":null,\"output_count\":0,\"outputs\":[],\"path\":\"hw1.ipynb\",\"source_sha256\":\"8c8445581ef449ffee8073167edceec5073971ff8e049d8b754c652b1ccc272c\",\"started_t\":200,\"status\":\"aborted\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 1500,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "cell.execute",
+        "data": {
+          "path": "hw1.ipynb",
+          "cell_id": "d4e5f6",
+          "source_sha256": "8c8445581ef449ffee8073167edceec5073971ff8e049d8b754c652b1ccc272c",
+          "execution_count": null,
+          "started_t": 200,
+          "status": "aborted",
+          "outputs": [],
+          "output_count": 0
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "6bc64405e0e65461f93e4e252ddd7c2881053a413d1db9b38026f227627f3685"
+    },
+    {
+      "name": "outputs_clear",
+      "note": "Clear All Outputs over two cells.",
+      "data": {
+        "path": "hw1.ipynb",
+        "cell_ids": [
+          "a1b2c3",
+          "d4e5f6"
+        ]
+      },
+      "canonical_json": "{\"cell_ids\":[\"a1b2c3\",\"d4e5f6\"],\"path\":\"hw1.ipynb\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 1500,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "cell.outputs_clear",
+        "data": {
+          "path": "hw1.ipynb",
+          "cell_ids": [
+            "a1b2c3",
+            "d4e5f6"
+          ]
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "8311429514c835900e42cfda694fad13590c626da05077f2030f2471aeade93d"
+    }
+  ]
+}
