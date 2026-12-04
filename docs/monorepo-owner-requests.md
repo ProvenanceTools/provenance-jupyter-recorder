@@ -227,6 +227,21 @@ the same path gave the identical hash. A Windows build also writes `static\remot
 taken from the wheel that is published. Removing the path dependence would be a build change, for
 the project owner to decide.
 
+**Accepted by the monorepo owner for v1 (2026-12-03):** one fixed environment, hash what you
+publish. Every student installs the same published wheel, so every student reports the same hash.
+To make the hash reproducible from the tag, as #48's rules require, each allowlist pull request
+names:
+
+- the build container image, by digest, not tag;
+- the build directory;
+- the JupyterLab and build-tool pins.
+
+**The value is `extension_hash` over the labextension tree the published wheel installs**
+(`share/jupyter/labextensions/provjup/`), computed with the same code the recorder runs, never the
+sha256 of the `.whl` file; otherwise no student would ever match it. The release script must say
+so explicitly. Releases are built on Linux, also because a Windows build writes a backslash into
+`package.json`. Making the build path-independent is optional: issue #92.
+
 **Approval needed:** vectors pinning byte-order sorting (including a path with capitals, `_`, `-`
 and a subfolder), and accepting release-step pull requests to the allowlist. Issues #15 and #18.
 
@@ -234,6 +249,9 @@ and a subfolder), and accepting release-step pull requests to the allowlist. Iss
 
 **Approved (2026-12-03): monorepo PR #49** words key-management §4.4 and §9 as proposed below.
 Issue #20 is closed. `provjup` follows it in #90: the store and its permission tests.
+
+**Still on the request 4 checklist:** a test that the secret never appears in log or bundle bytes,
+once enrollment (8.4) exists.
 
 **Problem.** `docs/key-management.md` §4.4 says the student master secret lives only in the OS
 credential vault and "never leaves the machine". DataHub runs in the browser and has no vault.
