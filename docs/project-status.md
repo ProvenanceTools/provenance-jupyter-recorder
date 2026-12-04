@@ -114,8 +114,7 @@ in real JupyterLab on 2026-11-15.
 | — | The VS Code recorder is the main reference |
 | — | Provisional rolling seals are accepted for Otter submissions |
 | — | A failed `.slog.meta` write never blocks recording; it is retried (#67, confirmed 2026-12-04) |
-| — | `` in cells is kept as is, and staff distribute notebooks with `
-` line endings (request 2; the project lead confirmed the finding 2026-12-04) |
+| — | `\r` in cells is kept as is, and staff distribute notebooks with `\n` line endings (request 2; the project lead confirmed the finding 2026-12-04) |
 
 ### Open
 
