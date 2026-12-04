@@ -7,6 +7,10 @@
 import type {
   DocumentContextLike,
   DocumentWidgetLike,
+  KernelSessionLike,
+  NotebookRunSignalsLike,
+  RunArgs,
+  RunEndArgs,
   SharedCellLike,
   SharedFileLike,
   SharedNotebookLike,
@@ -158,8 +162,34 @@ export class FakeCellModels implements CellModelListLike {
   }
 }
 
+/** `NotebookActions`' static run signals. */
+export class FakeRunSignals implements NotebookRunSignalsLike {
+  readonly executionScheduled = new FakeSignal<RunArgs>();
+  readonly executed = new FakeSignal<RunEndArgs>();
+  readonly outputCleared = new FakeSignal<RunArgs>();
+}
+
+/** A code cell's model as a run reads it: its source, execution count and outputs. */
+export class FakeCodeCellModel {
+  executionCount: number | null = null;
+  outputList: unknown[] = [];
+  readonly outputs = { toJSON: (): unknown[] => [...this.outputList] };
+
+  constructor(
+    readonly id: string,
+    readonly sharedModel: { getSource(): string },
+  ) {}
+}
+
+/** A notebook's kernel session. */
+export class FakeKernelSession implements KernelSessionLike {
+  readonly statusChanged = new FakeSignal<string>();
+  readonly kernelChanged = new FakeSignal<unknown>();
+}
+
 export class FakeContext<M> implements DocumentContextLike<M> {
   readonly saveState = new FakeSignal<'started' | 'completed' | 'failed'>();
+  sessionContext?: FakeKernelSession;
   readonly pathChanged = new FakeSignal<string>();
   readonly ready: Promise<void>;
   readonly model: {

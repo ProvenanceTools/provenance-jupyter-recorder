@@ -134,7 +134,12 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // Document events that arrive after the session ended (a late signal while the page
   // closes) are dropped instead of reaching a disposed writer.
   const emitWhileOpen: SessionHost['emit'] = (kind, data) => (ended ? null : host.emit(kind, data));
-  const notebooks = new NotebookWiring({ emit: emitWhileOpen });
+  // Cell runs use the envelope's clock for started_t. With the policy's cell_execute off they
+  // are not tracked at all, so no output is ever digested.
+  const runs = capturePolicy.cell_execute
+    ? { elapsedMs: () => Math.max(0, Math.round(deps.clock.now() - host.tStartMs)) }
+    : null;
+  const notebooks = new NotebookWiring({ emit: emitWhileOpen }, runs);
   const files = new FileWiring({ emit: emitWhileOpen });
 
   return {

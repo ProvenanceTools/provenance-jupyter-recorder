@@ -186,6 +186,60 @@ describe('startRecordingSession: signed checkpoints', () => {
   });
 });
 
+describe('startRecordingSession: cell runs follow the signed policy', () => {
+  /** A run's state whose outputs must never be read: digesting them is work the policy turns off. */
+  const unreadable = {
+    executionCount: 1,
+    get outputs(): unknown[] {
+      throw new Error('outputs read');
+    },
+  };
+
+  async function startWith(capture: Record<string, boolean>, state = unreadable) {
+    const root = await testKey();
+    const verified = await verifyManifestText(
+      JSON.stringify(await signedManifest({ root, capture })),
+      root.publicKeyHex,
+    );
+    if (!verified.ok) throw new Error('fixture manifest did not verify');
+    const server = new FakeServer();
+    const clock = new FixedClock(500, new Date('2026-11-13T00:00:00.000Z'));
+    const session = await startRecordingSession({
+      server,
+      root: 'data100/hw1',
+      manifest: verified.value,
+      clock,
+      host: server.host,
+      recorderVersion: '0.0.0',
+      jupyterlabVersion: '4.5.0',
+      newSessionId: () => SESSION_ID,
+      timers: noTimers,
+    });
+    session.notebooks.opened('hw1.ipynb', [{ id: 'a', cell_type: 'code', source: 'x = 1' }]);
+    clock.advance(1000);
+    session.notebooks.runScheduled('hw1.ipynb', 'a', 'x = 1');
+    clock.advance(200);
+    session.notebooks.runEnded('hw1.ipynb', 'a', { kind: 'executed', success: true }, state);
+    session.notebooks.outputsCleared('hw1.ipynb', ['a']);
+    await session.end('test');
+    return entries(server, `data100/hw1/.provenance/${slogFileName(SESSION_ID)}`);
+  }
+
+  it('records runs by default, with started_t on the clock of t', async () => {
+    const log = await startWith({}, { executionCount: 1, outputs: [] });
+    const run = log.find((e) => e.kind === 'cell.execute')!;
+    expect(run.t).toBe(1200);
+    expect(run.data).toMatchObject({ started_t: 1000, status: 'ok' });
+    expect(log.some((e) => e.kind === 'cell.outputs_clear')).toBe(true);
+  });
+
+  it('records neither event, and digests nothing, when policy.capture.cell_execute is false', async () => {
+    const log = await startWith({ cell_execute: false });
+    expect(log.map((e) => e.kind)).toEqual(['session.start', 'doc.open', 'session.end']);
+    expect(validateChain(log).ok).toBe(true);
+  });
+});
+
 describe('SessionRegistry', () => {
   it('ends every session and forgets them', async () => {
     const server = new FakeServer();
