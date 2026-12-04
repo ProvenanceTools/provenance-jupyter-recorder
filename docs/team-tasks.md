@@ -111,7 +111,7 @@ Outreach that is not code is at the end.
 | 2.3 | ~~View hash per `.ipynb` in the signed bundle manifest~~ **Dropped 2026-12-04**: check 8 computes it at ingest | — | — | — | — | #13 (closed) |
 | 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1; in review as monorepo PRs #46 (check 8) and #47 (server) | #14 |
 | 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3; in review as monorepo PR #48 | #15 |
-| 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | Owner agreement | #16 |
+| 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | **Declined 2026-12-03:** no analyzer change; recorder conditions under 6.4 and 8.2 | #16 |
 | 2.7 | **JupyterLab-based notebook viewer in replay** (decided 2026-11-13) | `packages/analyzer/src/views/replay/` | L | 2.2 | Owner agreement (new UI dependencies) | #17 |
 | 2.8 | Add each `provjup` release's hash to the allowlist, through a pull request from `provjup`'s release step (decided) | `packages/analysis-core/src/heuristics/config/known-good-extension-hashes.json` | S | 2.5, a release | — | #18 |
 | 2.9 | `/architecture`: add the JupyterLab recorder to the ecosystem, roadmap and master diagrams (request 11; later, with the monorepo owner) | `tools/architecture/dot/`, `packages/analyzer/src/views/architecture/content/nodes/` | M | — | Owner agreement | #19 |
@@ -163,7 +163,8 @@ Outreach that is not code is at the end.
 - **2.5:** `update-hashes` sorts paths with `localeCompare`, while `provjup` will use byte order.
   The owner decides how a `provjup` hash is computed and added.
 - **2.6:** DataHub distributes assignments with `nbgitpuller`; its updates should be explained,
-  not flagged.
+  not flagged. The owner declined an analyzer change (2026-12-03): the recorder's `'git'` tag is
+  what explains them, under the conditions in 6.4 and 8.2.
 - **2.7, decided 2026-11-13:** the analyzer shows replayed notebooks with JupyterLab's own open-source notebook components, embedded in its replay view the way Monaco is embedded today
   (`packages/analyzer/src/views/replay/MonacoMount.tsx`, lazy-loaded as its own chunk). Notebooks
   then look in the analyzer as they did to the student. JupyterLab's packages are BSD-3-Clause.
@@ -376,6 +377,14 @@ become `fs.external_change`.
   what you compare against. For notebooks, compare views, so output-only changes emit nothing.
 - Conformance: `fixtures/external-change-content.json`. Measure notification speed on a Data 100
   server.
+- **`nbgitpuller` conditions (monorepo owner, request 13, 2026-12-03), with 8.2:** in each batch,
+  emit the `git.event` before the file changes, recording the HEAD move (new sha and parents).
+  Detect every `fs.external_change` from the merge within 2,000 ms of that `git.event`, measured
+  from the git event, not the batch start. One git mark explains at most 64 distinct paths; report
+  any real course pull above that. Log the old tab's **Revert** reload as `fs.external_change`,
+  never as one large student edit. **Gate:** a real `nbgitpuller` re-click on JupyterLab 4.4.5
+  whose changes carry `explanation: 'git'`, with no `external_edits` flag in the bundle.
+  `mass_external_replacement` ignores the tag by design, so a large staff fix may still flag there.
 
 **6.5 Check DataHub idle shutdown.** DataHub shuts down a server after 30 minutes without
 activity. Check whether the recorder's own requests count as activity and keep abandoned tabs
@@ -445,6 +454,8 @@ git is a degraded signal, never a crash. `provjup/git/probe.py`,
 `src/recorder/wiring/git-wiring.ts`, `root-commit-sha.ts`, `events/git-payloads.ts`,
 `io/git-attributes-writer.ts` (stubs). VS Code: `wiring/git-wiring.ts`. Conformance:
 `fixtures/git-event.json`.
+- Must meet request 13's `nbgitpuller` conditions, listed under 6.4: the git event first in each
+  batch, with the HEAD move (new sha and parents).
 
 **8.3 Peer witnessing.** Watch `.provenance/` for a partner's log and record `peer.observed`.
 `src/recorder/watch/peer-watcher.ts`, `events/peer-payload.ts` (stubs). VS Code:
@@ -467,7 +478,12 @@ directory, in the home directory, outside every assignment folder.
 - **Decided 2026-11-18:** the snapshot lists labextensions (npm name) and server extensions
   (Python name), at session start and every 5 minutes. No `ext.activate`: JupyterLab loads every
   extension with the page, and a new one only appears after a reload, which starts a new session.
-- The analyzer must recognize JupyterLab AI tools (monorepo request 12).
+- The analyzer must recognize JupyterLab AI tools (monorepo request 12, monorepo PR #50). Ids
+  stay exactly as installed: npm name for labextensions, Python module name for server
+  extensions; matching is exact and case-sensitive. Checked 2026-12-03 against real Jupyter AI
+  2.31.7 and 3.2.0; see request 12.
+- **To do once the seal exists:** a bundle test showing a Jupyter AI 2.x install produces two
+  `ai_extension_active` flags, one per half.
 
 ### Task 9: Real-world testing and release
 

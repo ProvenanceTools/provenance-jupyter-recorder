@@ -30,8 +30,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 2 | Text-view edge cases | Format decision | Answered by #45's vectors | Finalizing request 1 |
 | 3 | `extension_hash` vectors and release hashes | Vectors, process | **Agreed; merge PR #48** | The rolling seal, and so submissions |
 | 4 | Home-directory secret rule | Security policy | **Approved** (PR #49) | Enrollment |
-| 13 | `nbgitpuller` updates explained like git | Analyzer | Approve the approach | No false flags on assignment updates |
-| 12 | JupyterLab AI extensions | Heuristic data | Approve | AI-tool flags for JupyterLab students |
+| 13 | `nbgitpuller` updates explained like git | Analyzer | **Answered:** no analyzer change; recorder half approved with conditions | No false flags on assignment updates |
+| 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
 | 6 | `cell.execute` with an output digest | Format change | Finalize the payload; two questions | Recording cell runs |
 | 9 | Each code cell's language | Format change | Choose field and event names | Highlighting non-Python cells |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
@@ -51,7 +51,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
    hash use `/` on every platform? Is `localeCompare` acceptable for VS Code?
 7. **Request 11:** do you want the `/architecture` update from us as a pull request?
-8. **Request 13:** is classifying `nbgitpuller` deliveries in the analyzer the right place for it?
+8. **Request 13:** is classifying `nbgitpuller` deliveries in the analyzer the right place for it? **No: see
+   request 13 for the recorder conditions.**
 
 ---
 
@@ -455,6 +456,41 @@ Issue #19.
 
 ## 12. Recognize JupyterLab AI extensions
 
+**In review as monorepo PR #50 (2026-12-03).** The curated list gains `@jupyter-ai/core`,
+`jupyter_ai`, `@notebook-intelligence/notebook-intelligence` and `notebook_intelligence`, and the
+tokenizer splits on `/` and `@`. `provjup` records ids exactly as installed: labextensions by npm
+name, server extensions by Python module name, matched exactly and case-sensitively.
+
+**Checked against a real install (2026-12-03),** with `provjup`'s wheel and JupyterLab 4.4.5 on
+Linux, reading what `GET /provjup/extensions` reports (the snapshot's ids, unchanged) and
+classifying each id with #50's code:
+
+- **Jupyter AI 2.31.7:** `@jupyter-ai/core` and `jupyter_ai`, both on the course list: two
+  `ai_extension_active` flags at the curated tier, as #50's test expects.
+- **Jupyter AI 3.2.0, the current release, also installs on 4.4.5, and none of its ids is on the
+  list.** It splits into many packages: labextensions `@jupyter-ai/acp-client`,
+  `@jupyter-ai/chat-commands`, `@jupyter-ai/persona-manager`, `@jupyter-ai/router`,
+  `@jupyter-ai-contrib/live-content`, `jupyterlab-ai-commands`, `jupyterlab-chat-extension`,
+  `jupyterlab-commands-toolkit`, `jupyterlab-diff`, `jupyterlab-cell-input-footer-extension`; server
+  extensions `jupyter_ai_acp_client`, `jupyter_ai_chat_commands`, `jupyter_ai_persona_manager`,
+  `jupyter_ai_router`, `jupyter_ai_tools`, `jupyter_live_content`, `jupyter_server_mcp`,
+  `jupyterlab_chat`, `jupyterlab_commands_toolkit`. Eleven are caught only at the token tier
+  (confidence 0.6, "id contains 'ai'"). The other eight (the chat, diff, cell-input footer,
+  commands toolkit and MCP packages, and `jupyter_live_content`) are not caught. The owner decides
+  which to curate.
+- **DataHub images** (Data 100, 101, 102 and the general image, 2026-12-03): no AI assistant is
+  installed. One tool to know about: `jupyterlab-a11y-checker` (0.2.6 on Data 100, 0.1.3 on Data
+  101, 0.2.2 on the general image) has an "AI Assistance" feature: a student can configure an LLM
+  endpoint and API key in its settings to generate accessibility fixes. It is labextension-only,
+  id `jupyterlab-a11y-checker`, with no server extension, and #50's classifier doesn't flag it.
+- `provjup` itself appears twice, as a labextension and as a server extension, both with id
+  `provjup`; so does any tool shipping both halves under one name. Harmless for this check.
+
+**Still to do in `provjup`:** a bundle test showing a Jupyter AI 2.x install produces the two
+flags, once the rolling seal (7.3, 7.4) makes a real bundle.
+
+The original request, for the record:
+
 **Problem.** `provjup`'s `ext.snapshot` lists labextensions by npm name and server extensions by
 Python name, because a JupyterLab AI tool usually ships both: jupyter-ai is `@jupyter-ai/core` plus
 `jupyter_ai`. The analyzer's AI-extension check
@@ -471,6 +507,44 @@ allows any id string.
 **Approval needed:** the tokenizer change and the curated entries.
 
 ## 13. Explain `nbgitpuller` updates like git
+
+**Answered (2026-12-03): no analyzer change for now; the recorder half is approved, with
+conditions.**
+
+The solo-scope extension is declined:
+
+- The analyzer clears a change only when its bytes exactly match work a different verified student
+  recorded. A staff fix never matches, so it would at best be classified as `git_unrecorded_in`
+  ("git-delivered, nobody recorded it"), which deliberately overrides the `'git'` tag (decision
+  D16). Today's suppressed `nbgitpuller` merges would become `external_edits` flags.
+- It would break the guarantee that solo bundles are unaffected, for every recorder.
+- `git.event` carries no author or commit message (the CPHS constraint), so "the author is
+  `nbgitpuller`" can't be detected.
+
+What already works for a solo student: a changed file tagged `explanation: 'git'` is not flagged
+by `external_edits`. `provjup`'s batching is what makes the tag land.
+
+**Conditions for the recorder side (tasks 6.4 and 8.2):**
+
+- Emit the `git.event` before the file changes in each batch, and record the HEAD move (the new sha
+  and its parents).
+- Detect every `fs.external_change` the merge produces within 2,000 ms of that `git.event`,
+  measured from the git event, not from the start of the batch.
+- One git mark explains at most 64 distinct paths; beyond that, files are flagged, which is the
+  safe failure. Tell the owner if a real course pull exceeds it.
+- Log the old tab's **Revert** reload as an `fs.external_change`, never as one large student edit.
+- Test with a real `nbgitpuller` re-click on JupyterLab 4.4.5: the `fs.external_change` events
+  carry `explanation: 'git'`, and the bundle raises no `external_edits` flag.
+
+**A known gap that stays:** `mass_external_replacement` ignores the git tag by design. A large
+staff fix merged into a notebook can still flag there; the grader sees the `git.event` just before
+it.
+
+**Future design (needs the project owner):** recognizing course-delivered commits, for example from
+a staff-provided list of distribution commit shas, would be a new classification with its own
+design. Not part of this request.
+
+The original request, for the record:
 
 **Problem.** Data 100 hands out assignments as `nbgitpuller` links (its 2025 course sites do) that pull one course
 repository (`DS-100/fa25-student`, with `hw/hw01`, `lab/...` and so on) into the student's home.
