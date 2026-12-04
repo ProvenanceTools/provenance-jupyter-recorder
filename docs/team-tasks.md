@@ -491,7 +491,8 @@ These are for the project owner, but anyone can help draft them.
 | Item | Status |
 | --- | --- |
 | Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) (requests 1 to 12); also ask about B7 (`'jupyterlab'` in `HostInfo.editor`) and Task 2 as a whole (epic #10) | Not sent |
-| Ask the project lead about decision 18 (several tabs) and the line-ending finding | Not sent |
+| Ask the project lead about decision 18 (several tabs) | Not sent |
+| The line-ending finding | Confirmed by the project lead, 2026-12-04 |
 | Email Data 100 at `data100.instructors@berkeley.edu` (questions in `project-status.md`) | Not sent |
 | Find contacts for Data 101 and 102 | Not started |
 | Ask DataHub support: course images, whether `~/.local/share/jupyter` persists, staff role scope, and adding `watchdog` to the images | Not sent |
