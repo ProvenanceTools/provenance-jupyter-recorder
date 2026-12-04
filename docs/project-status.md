@@ -67,8 +67,8 @@ in real JupyterLab on 2026-11-15.
 
 - [x] Merge the code stack (#5, #6, #48) and the decisions PR (#50).
 - [ ] Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) to the monorepo owner.
-- [ ] Ask the project lead about decision 18 (several tabs), and to confirm the line-ending
-  finding against jupyterlab/jupyterlab#14715.
+- [ ] Ask the project lead about decision 18 (several tabs).
+- [x] The project lead confirmed the line-ending finding (jupyterlab/jupyterlab#14715), 2026-12-04.
 - [ ] Email Data 100 at `data100.instructors@berkeley.edu`.
 - [ ] Find contacts for Data 101 and Data 102.
 - [ ] Ask DataHub support the questions below.
@@ -113,6 +113,9 @@ in real JupyterLab on 2026-11-15.
 | — | Record with maximum granularity: letter by letter, with no avoidable delay |
 | — | The VS Code recorder is the main reference |
 | — | Provisional rolling seals are accepted for Otter submissions |
+| — | A failed `.slog.meta` write never blocks recording; it is retried (#67, confirmed 2026-12-04) |
+| — | `` in cells is kept as is, and staff distribute notebooks with `
+` line endings (request 2; the project lead confirmed the finding 2026-12-04) |
 
 ### Open
 
