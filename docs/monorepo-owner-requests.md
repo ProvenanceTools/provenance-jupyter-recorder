@@ -2,7 +2,7 @@
 
 Status: **ready to send**, 2026-12-04. First written 2026-10-30. **In review in the monorepo:**
 B7 as PR #44; request 1 as PRs #45 (`log-core`), #46 (check 8) and #47 (the server stores view
-shas), stacked; request 2 is answered by #45's vectors.
+shas), stacked; request 2 is answered by #45's vectors; request 6 as PR #51.
 
 `provjup` is the JupyterLab recorder for Provenance. It targets Data 100, 101 and 102 on
 Berkeley DataHub, with Data 100 first. It imports `log-core`, and the VS Code recorder's pure
@@ -32,7 +32,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 4 | Home-directory secret rule | Security policy | **Approved** (PR #49) | Enrollment |
 | 13 | `nbgitpuller` updates explained like git | Analyzer | **Answered:** no analyzer change; recorder half approved with conditions | No false flags on assignment updates |
 | 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
-| 6 | `cell.execute` with an output digest | Format change | Finalize the payload; two questions | Recording cell runs |
+| 6 | `cell.execute` with an output digest | Format change | **Merge PR #51** | Recording cell runs (`provjup` #93, #94) |
 | 9 | Each code cell's language | Format change | Choose field and event names | Highlighting non-Python cells |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | Keep 8 files stable for now | Nothing urgent |
@@ -47,6 +47,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
    `provjup`'s release step adding each release's hash to the allowlist? **Yes: monorepo PR #48.**
 3. **Request 4:** do you accept the home-directory secret rule and its stated weaknesses? **Yes: PR #49.**
 4. **Request 6:** should clearing outputs be its own event, and what cap on outputs per run?
+   **Answered by PR #51:** its own event, and 32 digests.
 5. **Request 9:** what field and event names for the cell language?
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
    hash use `/` on every platform? Is `localeCompare` acceptable for VS Code?
@@ -341,6 +342,27 @@ the notebook viewer, request 5), and an `/architecture` update.
 
 **Questions for you:** should clearing outputs be its own event, and what cap on output entries
 per run? Issue #56.
+
+**Answered (2026-12-04): in review as monorepo PR #51**, with vectors (`cell-execute.json`).
+Where it differs from the draft above:
+
+- Clearing outputs is its own event, `cell.outputs_clear { path, cell_ids }`.
+- The cap is 32 digests. `output_count` is always the full count, and there is no separate
+  "truncated" flag.
+- `source_sha256` is sha256 of the cell's source as UTF-8: the text the `ipynb-source-v1` view
+  puts under the cell's header.
+- Each digest is computed once, when the run ends. JSON MIME values (`application/json`,
+  `application/*+json`) stay arrays, and error tracebacks stay lists.
+- A new knob, `policy.capture.cell_execute`, on by default, gates both events.
+
+**Built in `provjup`** as drafts #93 (payloads and vectors) and #94 (wiring), against #51's head.
+Both stay drafts until #51 merges; then the fixtures are regenerated with `make vectors`. Checked
+in JupyterLab 4.4.5. An interrupt (`KeyboardInterrupt`) and a cell skipped by "run all" after an
+earlier failure are recorded as `aborted`.
+
+**A note for #51's vectors:** in `capped`, the spread `...capped.value` overwrites the `outputs`
+key, so the vector keeps the 32 digests but not the 40 inputs. `provjup` rebuilds the inputs from
+the exporter. Keeping them under a separate key would make the vector self-contained.
 
 ## 7. A shared package for the recorders' pure helpers
 

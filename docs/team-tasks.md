@@ -88,7 +88,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 9.4 | Data 100 image, then 101 and 102 | M | 9.1 | DataHub support answers | #43 |
 | 9.5 | Local Jupyter demo | S | 7.4 | — | #44 |
 | 9.6 | Guides: student, staff, hub, releasing | M | 9.3 | — | #45 |
-| 10 | Cell runs (`cell.execute`) with an output digest (decided) | L | 5.2, 2.7 | Monorepo approval (request 6) | #46 |
+| 10 | Cell runs (`cell.execute`) with an output digest (decided) | L | 5.2, 2.7 | Monorepo PR #51 (request 6); drafts #93, #94 | #46 |
 
 Outreach that is not code is at the end.
 
@@ -523,9 +523,12 @@ such as searching the notebook file for `\r`, to run before release.
   the keystroke path. Files: `src/recorder/wiring/notebook-wiring.ts`, `src/recorder/events/`.
 - **Analyzer:** run markers in the JupyterLab notebook viewer (2.7): when each cell ran, whether
   it failed, and whether its outputs changed since the last run.
-- **Blocked by** the monorepo owner: `cell.execute` is a format change. The draft payload is
-  request 6 in [`monorepo-owner-requests.md`](monorepo-owner-requests.md). Do not merge
-  recorder code that emits it before log-core has it.
+- **Recorder built** (2026-12-04) as drafts #93 and #94, against monorepo PR #51, which answers
+  request 6 in [`monorepo-owner-requests.md`](monorepo-owner-requests.md). Do not merge them
+  before #51 merges. Then run `make vectors`, point the submodule at the merge, and take both out
+  of draft.
+- **Still to do:** save a dirty notebook and roll the seal on each run, once the rolling seal
+  exists (Task 7).
 
 ## Not code: outreach
 
