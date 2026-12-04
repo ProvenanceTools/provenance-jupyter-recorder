@@ -1,0 +1,118 @@
+{
+  "algorithm": "sha256 over concat, for each file in ascending UTF-8 byte order of its '/'-separated relative path, of UTF-8(path) || 0x00 || file bytes",
+  "vectors": [
+    {
+      "name": "empty",
+      "note": "No files: the hash of zero bytes.",
+      "files": [],
+      "sorted_paths": [],
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "single",
+      "note": "One file: path, NUL, bytes.",
+      "files": [
+        {
+          "path": "extension.js",
+          "content_hex": "636f6e736f6c652e6c6f672831293b0a"
+        }
+      ],
+      "sorted_paths": [
+        "extension.js"
+      ],
+      "hash": "e0b92d917da67fd10d8971f7fa11d301cc2c6531b9f55331585de7330b0d81b5"
+    },
+    {
+      "name": "ascii_order",
+      "note": "Capitals, '_', '-' and subfolders. Byte order puts '-' (0x2D) < '.' (0x2E) < '/' (0x2F) < 'B' (0x42) < '_' (0x5F) < 'a' (0x61); a case-insensitive or locale-aware sort does not.",
+      "files": [
+        {
+          "path": "a.js",
+          "content_hex": "612e6a73"
+        },
+        {
+          "path": "sub/x.js",
+          "content_hex": "7375622f782e6a73"
+        },
+        {
+          "path": "B.js",
+          "content_hex": "422e6a73"
+        },
+        {
+          "path": "a_b.js",
+          "content_hex": "615f622e6a73"
+        },
+        {
+          "path": "sub-x.js",
+          "content_hex": "7375622d782e6a73"
+        },
+        {
+          "path": "a/b.js",
+          "content_hex": "612f622e6a73"
+        },
+        {
+          "path": "a-b.js",
+          "content_hex": "612d622e6a73"
+        }
+      ],
+      "sorted_paths": [
+        "B.js",
+        "a-b.js",
+        "a.js",
+        "a/b.js",
+        "a_b.js",
+        "sub-x.js",
+        "sub/x.js"
+      ],
+      "hash": "35d81d5f9849ac60b2b16c9689048202337bea448e01349bab0022e97d259c21"
+    },
+    {
+      "name": "non_ascii_order",
+      "note": "UTF-8 byte order, not UTF-16: U+1F600 sorts after U+FF21 here, but before it under JavaScript's default sort.",
+      "files": [
+        {
+          "path": "😀.js",
+          "content_hex": "78"
+        },
+        {
+          "path": "Ａ.js",
+          "content_hex": "78"
+        },
+        {
+          "path": "é.js",
+          "content_hex": "78"
+        },
+        {
+          "path": "z.js",
+          "content_hex": "78"
+        }
+      ],
+      "sorted_paths": [
+        "z.js",
+        "é.js",
+        "Ａ.js",
+        "😀.js"
+      ],
+      "hash": "a3ff38af0429aa23e65b93688e5ab9d963b114619d2142fe29fde85d2ceed216"
+    },
+    {
+      "name": "framing",
+      "note": "An empty file and binary content containing NUL bytes.",
+      "files": [
+        {
+          "path": "empty.txt",
+          "content_hex": ""
+        },
+        {
+          "path": "bin.dat",
+          "content_hex": "00ff000a"
+        }
+      ],
+      "sorted_paths": [
+        "bin.dat",
+        "empty.txt"
+      ],
+      "hash": "6391d3c1d07a713dd89db4e2e89b856f70b0843ff82dfdf7b267aed127392c2e"
+    }
+  ]
+}
