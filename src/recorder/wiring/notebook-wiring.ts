@@ -142,7 +142,8 @@ export class NotebookWiring {
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {
     if (deltas.length === 0) return;
-    // `source` is always 'typed' until paste reconciliation lands (Task 6), as in VS Code.
+    // Recorded as typed; the session's paste correlator (paste-assembly.ts) decides whether it
+    // is really a paste, and records it as one.
     this.host.emit('doc.change', { path, deltas, source: 'typed' });
   }
 }

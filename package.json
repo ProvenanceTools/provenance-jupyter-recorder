@@ -27,7 +27,8 @@
   },
   "jupyterlab": {
     "extension": true,
-    "outputDir": "provjup/labextension"
+    "outputDir": "provjup/labextension",
+    "webpackConfig": "./webpack.config.cjs"
   },
   "dependencies": {
     "@jupyterlab/application": "^4.4.0",

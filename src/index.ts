@@ -7,7 +7,9 @@
  * in those folders, records window focus changes and the installed extensions, and ends the
  * sessions when the page closes.
  *
- * Not yet connected (later tasks): paste and heartbeat signals, external changes, the status
+ * Pastes are detected from three signals (paste-assembly.ts).
+ *
+ * Not yet connected (later tasks): heartbeats, external changes, the status
  * item, and recovery after the page reloads.
  */
 
@@ -24,6 +26,8 @@ import { browserTimers } from './recorder/io/session-writer';
 import { keystrokeTimer, timingRequested } from './recorder/perf/keystroke-timing';
 import { connectFocus } from './recorder/wiring/focus-wiring';
 import { connectJupyterDocuments, type Disposable } from './recorder/wiring/jupyter-documents';
+import { pasteCorrelatorFinder } from './recorder/wiring/paste-assembly';
+import { connectPasteIntercept } from './recorder/wiring/paste-intercept';
 import { startExtensionSnapshot } from './recorder/wiring/snapshot-wiring';
 
 export const PLUGIN_ID = 'provjup:plugin';
@@ -87,6 +91,12 @@ async function start(
     },
   });
 
+  // Paste signal 2: the browser's paste event, in any recorded notebook or text file.
+  const pasteIntercept = connectPasteIntercept({
+    target: document,
+    correlatorFor: pasteCorrelatorFinder([notebooks, editors], () => outcome.registry.all()),
+  });
+
   const focus = connectFocus({
     target: window,
     hasFocus: () => document.hasFocus(),
@@ -117,6 +127,7 @@ async function start(
     closed = true;
     snapshot?.dispose();
     focus.dispose();
+    pasteIntercept.dispose();
     documents.dispose();
     void outcome.registry.endAll('page_closed');
   });

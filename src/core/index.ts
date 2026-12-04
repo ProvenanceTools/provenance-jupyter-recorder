@@ -50,6 +50,8 @@ export type {
   DocChangeDelta,
   DocSavePayload,
   DocClosePayload,
+  PastePayload,
+  PasteAnomalyPayload,
   SelectionChangePayload,
   FocusChangePayload,
   ExtSnapshotPayload,

@@ -13,3 +13,9 @@
  */
 
 export { MAX_INLINE_BYTES } from '../../vendor/provenance/packages/recorder/dist/provjup/events/inline-content-limits.js';
+export {
+  classifyChange,
+  PASTE_MIN_INSERT_CHARS,
+} from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-classifier.js';
+export { buildPastePayload } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-payload.js';
+export type { PastePayloadFields } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-payload.js';
