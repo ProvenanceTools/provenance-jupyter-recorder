@@ -72,7 +72,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28 |
 | 7.3 | Chain recovery after a reload | M | 7.1 | **Several tabs (project lead)** | #29 |
-| 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 | #30 |
+| 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 (#48); the Python hash is in draft #91 | #30 |
 | 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | **Several tabs (project lead)** | #31 |
 | 7.6 | One session across browser tabs | M | — | **Several tabs (project lead)** | #32 |
 | 7.7 | Degraded mode and status item | M | — | — | #33 |
@@ -80,7 +80,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 8.1 | Terminal commands | M | 5.1 | — | #35 |
 | 8.2 | Git events | M | 5.1 | — | #36 |
 | 8.3 | Peer witnessing | M | 6.4 | — | #37 |
-| 8.4 | Identity and enrollment | L | 7.1 | Monorepo request 4 (wording) | #38 |
+| 8.4 | Identity and enrollment | L | 7.1 | Request 4 approved (#49); the store is in #90 | #38 |
 | 8.5 | Extension snapshot | S | — | — | #39 |
 | 9.1 | End-to-end test in real JupyterLab | M | 7.4 | Dependency approval (Galata) | #40 |
 | 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, checked 2026-11-18 (build note open) |
@@ -106,16 +106,16 @@ Outreach that is not code is at the end.
 
 | ID | Change | Where in the monorepo | Size | Depends on | Blocked by | Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2.1 | Add `'jupyterlab'` to `HostInfo.editor` | `packages/log-core/src/events.ts` | S | — | Already approved; just not done (B7) | #11 |
-| 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2) | #12 |
-| 2.3 | View hash per `.ipynb` in the signed bundle manifest | `packages/log-core` | M | 2.2 | Request 1 | #13 |
-| 2.4 | **Check 8 compares view hashes for notebooks. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2, 2.3 | Request 1 | #14 |
-| 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3 | #15 |
-| 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | Owner agreement | #16 |
+| 2.1 | Add `'jupyterlab'` to `HostInfo.editor` | `packages/log-core/src/events.ts` | S | — | Already approved; in review as monorepo PR #44 (B7) | #11 |
+| 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2); in review as monorepo PR #45 | #12 |
+| 2.3 | ~~View hash per `.ipynb` in the signed bundle manifest~~ **Dropped 2026-12-04**: check 8 computes it at ingest | — | — | — | — | #13 (closed) |
+| 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1; in review as monorepo PRs #46 (check 8) and #47 (server) | #14 |
+| 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3; in review as monorepo PR #48 | #15 |
+| 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | **Declined 2026-12-03:** no analyzer change; recorder conditions under 6.4 and 8.2 | #16 |
 | 2.7 | **JupyterLab-based notebook viewer in replay** (decided 2026-11-13) | `packages/analyzer/src/views/replay/` | L | 2.2 | Owner agreement (new UI dependencies) | #17 |
 | 2.8 | Add each `provjup` release's hash to the allowlist, through a pull request from `provjup`'s release step (decided) | `packages/analysis-core/src/heuristics/config/known-good-extension-hashes.json` | S | 2.5, a release | — | #18 |
 | 2.9 | `/architecture`: add the JupyterLab recorder to the ecosystem, roadmap and master diagrams (request 11; later, with the monorepo owner) | `tools/architecture/dot/`, `packages/analyzer/src/views/architecture/content/nodes/` | M | — | Owner agreement | #19 |
-| 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | Request 4 approval | #20 |
+| 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | **Approved:** monorepo PR #49 | #20 (closed) |
 | 2.11 | **`honeypot_similarity` heuristic and staff-only honeypot storage (v1)** | `analysis-core`, `analyzer` or `server` | L | — | Owner agreement (request 8) | #21 |
 | 2.12 | `cell.execute` event with an output digest, and run markers in the viewer | `packages/log-core`, `analyzer` | M | 2.2 | Request 6 | #56 |
 | 2.13 | Each code cell's language (shape A), and per-cell highlighting | `packages/log-core`, `analyzer` | S | 2.2 | Request 9 | #57 |
@@ -131,12 +131,40 @@ Outreach that is not code is at the end.
   `src/notebook/text-view.ts`. Settle the edge cases in request 2 first: notebooks before
   nbformat 4.5, lines that look like cell boundaries, and `\r\n`.
 - **2.4 is the critical one.** Students submit the `.ipynb` with outputs, whose bytes never
-  match the recording. Check 8 must compare the view hash for `view`-tagged paths instead. Old
-  analyzers without this change would flag every notebook submission, so it ships first.
+  match the recording. Check 8 must compare the view hash for `view`-tagged paths instead,
+  computing it from the submitted bytes at ingest and storing it next to `submitted_shas`.
+  `unknown`, not `mismatch`, when a path's `doc.open` events disagree about `view` or the
+  submitted notebook can't be projected. Old analyzers without this change would flag every
+  notebook submission, so it ships first. The monorepo owner is implementing 2.2 and 2.4
+  (agreed 2026-12-04).
+- **Then in `provjup`,** once the monorepo PRs merge (list from the monorepo owner, 2026-12-03):
+  - **After #44 (2.1):** update the `vendor/provenance` submodule; write
+    `session.start.host = { editor: 'jupyterlab', … }` and stop writing the `vscode` block. The
+    analyzer doesn't read `host.editor` yet, so sessions look the same in the UI.
+  - **After #45 (2.2):** update the submodule. Delete `src/notebook/text-view.ts` and
+    `view-save.ts` and use `log-core`'s `ipynbSourceView`, `ipynbCellHeader`, `notebookCells`
+    and `ipynbSourceViewOf`; the error names are the same. Pass the saved file's bytes, so a
+    leading BOM is handled the way the analyzer handles it. Remove our own projection hash
+    tests (`log-core`'s `notebook-view.test.ts` pins them) and keep the replay tests against what
+    JupyterLab saved. Set `view: IPYNB_SOURCE_V1` on every `doc.open` of a `.ipynb`.
+  - **Every hash and offset logged for a `.ipynb` refers to the view:** `doc.open` `sha256`,
+    `line_count` and `content`; `doc.change` offsets; `doc.save` `sha256`; and, with 6.4,
+    `fs.external_change` `old_hash` and `new_hash`.
+  - **In the seal (7.3),** `submission_files[].sha256` stays the hash of the raw file bytes: the
+    analyzer's tamper check depends on it.
+  - **A gate test** running `scripts/verify-bundle-with-analyzer.mjs` on a real recorded notebook
+    bundle: a cell run after the last save must pass check 8, an edit outside the recording must
+    fail, and a provisional rolling seal must be covered. Needs #46, #47 and the seal (7.3).
+  - **README:** "Notebook text view" goes from draft to "pinned in `log-core`'s
+    `notebook-view.ts`", and the request 2 decisions are marked pinned.
+  - **Release:** no build that records notebooks until #46 and #47 are deployed on the analyzer
+    the courses use. Without them, every notebook whose cells ran reads as edited outside the
+    recording.
 - **2.5:** `update-hashes` sorts paths with `localeCompare`, while `provjup` will use byte order.
   The owner decides how a `provjup` hash is computed and added.
 - **2.6:** DataHub distributes assignments with `nbgitpuller`; its updates should be explained,
-  not flagged.
+  not flagged. The owner declined an analyzer change (2026-12-03): the recorder's `'git'` tag is
+  what explains them, under the conditions in 6.4 and 8.2.
 - **2.7, decided 2026-11-13:** the analyzer shows replayed notebooks with JupyterLab's own open-source notebook components, embedded in its replay view the way Monaco is embedded today
   (`packages/analyzer/src/views/replay/MonacoMount.tsx`, lazy-loaded as its own chunk). Notebooks
   then look in the analyzer as they did to the student. JupyterLab's packages are BSD-3-Clause.
@@ -152,7 +180,7 @@ Outreach that is not code is at the end.
      and report back to the project owner before building further. Try the smallest set first,
      for example `@jupyterlab/cells` with `rendermime`, before the full notebook package.
   2. **Model from the view:** turn the replayed view into cells with log-core's view parser
-     (2.2), and update the notebook model incrementally as `doc.change` events apply.
+     (moved from 2.2 to this task), and update the notebook model incrementally as `doc.change` events apply.
   3. **Read-only rendering:** highlighted code cells and rendered Markdown. No kernel, no
      editing, no outputs, which are not recorded.
   4. **Port the replay overlays** now on Monaco (gutter decorations, line hover, cursor marker,
@@ -168,8 +196,8 @@ Outreach that is not code is at the end.
 
   Needs the monorepo owner's approval for the new analyzer dependencies, their license notices
   and the bundle size. It was part of Task 10, but notebook replay needs it either way.
-- **2.2 now includes the view's parser,** the inverse of the projection, so the analyzer and the
-  recorder agree on where cells start. This makes the look-alike header edge case (request 2)
+- **The view's parser** (the inverse of the projection) moved from 2.2 to 2.7 on 2026-12-03; #45
+  doesn't include it. It lets the analyzer and the recorder agree on where cells start. This makes the look-alike header edge case (request 2)
   matter for correctness, not only display: a cell containing a line like `# %% [code] id=…`
   would otherwise be split in two by the viewer.
 - **2.9** is required by the monorepo's `CLAUDE.md` for any new recorder.
@@ -349,6 +377,14 @@ become `fs.external_change`.
   what you compare against. For notebooks, compare views, so output-only changes emit nothing.
 - Conformance: `fixtures/external-change-content.json`. Measure notification speed on a Data 100
   server.
+- **`nbgitpuller` conditions (monorepo owner, request 13, 2026-12-03), with 8.2:** in each batch,
+  emit the `git.event` before the file changes, recording the HEAD move (new sha and parents).
+  Detect every `fs.external_change` from the merge within 2,000 ms of that `git.event`, measured
+  from the git event, not the batch start. One git mark explains at most 64 distinct paths; report
+  any real course pull above that. Log the old tab's **Revert** reload as `fs.external_change`,
+  never as one large student edit. **Gate:** a real `nbgitpuller` re-click on JupyterLab 4.4.5
+  whose changes carry `explanation: 'git'`, with no `external_edits` flag in the bundle.
+  `mass_external_replacement` ignores the tag by design, so a large staff fix may still flag there.
 
 **6.5 Check DataHub idle shutdown.** DataHub shuts down a server after 30 minutes without
 activity. Check whether the recorder's own requests count as activity and keep abandoned tabs
@@ -418,6 +454,8 @@ git is a degraded signal, never a crash. `provjup/git/probe.py`,
 `src/recorder/wiring/git-wiring.ts`, `root-commit-sha.ts`, `events/git-payloads.ts`,
 `io/git-attributes-writer.ts` (stubs). VS Code: `wiring/git-wiring.ts`. Conformance:
 `fixtures/git-event.json`.
+- Must meet request 13's `nbgitpuller` conditions, listed under 6.4: the git event first in each
+  batch, with the HEAD move (new sha and parents).
 
 **8.3 Peer witnessing.** Watch `.provenance/` for a partner's log and record `peer.observed`.
 `src/recorder/watch/peer-watcher.ts`, `events/peer-payload.ts` (stubs). VS Code:
@@ -440,7 +478,12 @@ directory, in the home directory, outside every assignment folder.
 - **Decided 2026-11-18:** the snapshot lists labextensions (npm name) and server extensions
   (Python name), at session start and every 5 minutes. No `ext.activate`: JupyterLab loads every
   extension with the page, and a new one only appears after a reload, which starts a new session.
-- The analyzer must recognize JupyterLab AI tools (monorepo request 12).
+- The analyzer must recognize JupyterLab AI tools (monorepo request 12, monorepo PR #50). Ids
+  stay exactly as installed: npm name for labextensions, Python module name for server
+  extensions; matching is exact and case-sensitive. Checked 2026-12-03 against real Jupyter AI
+  2.31.7 and 3.2.0; see request 12.
+- **To do once the seal exists:** a bundle test showing a Jupyter AI 2.x install produces two
+  `ai_extension_active` flags, one per half.
 
 ### Task 9: Real-world testing and release
 
@@ -490,7 +533,7 @@ These are for the project owner, but anyone can help draft them.
 
 | Item | Status |
 | --- | --- |
-| Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) (requests 1 to 12); also ask about B7 (`'jupyterlab'` in `HostInfo.editor`) and Task 2 as a whole (epic #10) | Not sent |
+| Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) (requests 1 to 13; ready to send); also ask about B7 (`'jupyterlab'` in `HostInfo.editor`) and Task 2 as a whole (epic #10) | Not sent |
 | Ask the project lead about decision 18 (several tabs) | Not sent |
 | The line-ending finding | Confirmed by the project lead, 2026-12-04 |
 | Email Data 100 at `data100.instructors@berkeley.edu` (questions in `project-status.md`) | Not sent |

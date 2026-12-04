@@ -83,7 +83,7 @@ in real JupyterLab on 2026-11-15.
 | B4 | Confirm the JupyterLab packages added for the build | You | **Resolved 2026-11-13:** all confirmed (`application`, `builder`, `services`, `coreutils`, `notebook`, `fileeditor`, and the Python build tools) |
 | B5 | `style/` | You | **Resolved 2026-11-13:** `style/`, the unused settings schema and `ui-tests/` removed (#53) |
 | B6 | Approve Python dev tools: `pytest`, `ruff`, `mypy` | You | **Resolved 2026-11-13** |
-| B7 | Land the approved `'jupyterlab'` value in log-core's `HostInfo.editor` | Monorepo owner | `session.start` uses the older `vscode` block; the analyzer cannot tell a JupyterLab session from a VS Code one |
+| B7 | Land the approved `'jupyterlab'` value in log-core's `HostInfo.editor` | Monorepo owner | `session.start` uses the deprecated `vscode` block. Once it lands, `provjup` writes `host` and drops `vscode` (decided 2026-12-04; no version bump). Nothing reads either field, so this blocks no student use |
 
 ## Decisions
 
@@ -149,9 +149,9 @@ in real JupyterLab on 2026-11-15.
 
 ### For the monorepo owner
 
-Requests 1 to 12 in [`monorepo-owner-requests.md`](monorepo-owner-requests.md), plus B7
+Requests 1 to 13 in [`monorepo-owner-requests.md`](monorepo-owner-requests.md), plus B7
 (`'jupyterlab'` in `HostInfo.editor`). Epic #10 groups them by package. Requests 2 to 6, 8
-and 9 already carry the project owner's decisions for the owner to approve; 1, 10, 11 and 12
+and 9 already carry the project owner's decisions for the owner to approve; 1, 10, 11, 12 and 13
 need the owner's answer, and 7 is not urgent.
 
 ### Not yet verified
