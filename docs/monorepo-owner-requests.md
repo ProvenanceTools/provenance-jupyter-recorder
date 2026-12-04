@@ -28,8 +28,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Merge PR #44 | `provjup` writing `host` instead of the deprecated `vscode` block |
 | 1 | Notebook text view and check 8 | Format change | **Merge and deploy PRs #45, #46, #47** | **Any student use** |
 | 2 | Text-view edge cases | Format decision | Answered by #45's vectors | Finalizing request 1 |
-| 3 | `extension_hash` vectors and release hashes | Vectors, process | Add vectors; accept release PRs | The rolling seal, and so submissions |
-| 4 | Home-directory secret rule | Security policy | Approve the wording | Enrollment |
+| 3 | `extension_hash` vectors and release hashes | Vectors, process | **Agreed; merge PR #48** | The rolling seal, and so submissions |
+| 4 | Home-directory secret rule | Security policy | **Approved** (PR #49) | Enrollment |
 | 13 | `nbgitpuller` updates explained like git | Analyzer | Approve the approach | No false flags on assignment updates |
 | 12 | JupyterLab AI extensions | Heuristic data | Approve | AI-tool flags for JupyterLab students |
 | 6 | `cell.execute` with an output digest | Format change | Finalize the payload; two questions | Recording cell runs |
@@ -44,8 +44,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 
 1. **B7, 1, 2:** may these land as proposed? (Request 1 is the one that unblocks students.)
 2. **Request 3:** will you add the `extension_hash` vectors, and accept a pull request from
-   `provjup`'s release step adding each release's hash to the allowlist?
-3. **Request 4:** do you accept the home-directory secret rule and its stated weaknesses?
+   `provjup`'s release step adding each release's hash to the allowlist? **Yes: monorepo PR #48.**
+3. **Request 4:** do you accept the home-directory secret rule and its stated weaknesses? **Yes: PR #49.**
 4. **Request 6:** should clearing outputs be its own event, and what cap on outputs per run?
 5. **Request 9:** what field and event names for the cell language?
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
@@ -190,6 +190,11 @@ with `\r`.
 
 ## 3. `extension_hash` vectors and release hashes
 
+**Agreed (2026-12-03): in review as monorepo PR #48**, with the vectors (including
+`non_ascii_order`) and the rules for a release's allowlist pull request in the header of
+`update-extension-hash-allowlist.mjs`. `provjup`'s Python hash passes every vector in draft PR
+#91; once #48 merges, the fixture is regenerated with `make vectors`.
+
 **Problem.** `extension_hash` fingerprints the installed extension by hashing every file in sorted
 path order. `provjup` computes it in Python, the only format algorithm outside `log-core`, but
 `tools/export-conformance-vectors.ts` exports no vectors for it. The recorders also sort
@@ -211,13 +216,23 @@ differently:
   recorder uses and opens a pull request to the monorepo. `update-hashes` stays as it is.
 
 **Builds are pinned.** `provjup` is built with exactly JupyterLab 4.4.5 and pinned build tools, so
-that a release's files, and therefore its hash, don't depend on who built it. We will confirm that
-two builds produce identical files before the first release.
+that a release's files, and therefore its hash, don't depend on who built it.
+
+**Checked early (2026-12-03), and not yet true.** Two wheels built from fresh clones at different
+paths gave different hashes: webpack's module id for the container entry depends on the build's
+absolute path, which changes `remoteEntry.<hash>.js` and the `package.json` naming it. A rebuild at
+the same path gave the identical hash. A Windows build also writes `static\remoteEntry…` in
+`package.json`. So releases are built in one fixed environment and directory, and the hash is
+taken from the wheel that is published. Removing the path dependence would be a build change, for
+the project owner to decide.
 
 **Approval needed:** vectors pinning byte-order sorting (including a path with capitals, `_`, `-`
 and a subfolder), and accepting release-step pull requests to the allowlist. Issues #15 and #18.
 
 ## 4. Secret rule wording
+
+**Approved (2026-12-03): monorepo PR #49** words key-management §4.4 and §9 as proposed below.
+Issue #20 is closed. `provjup` follows it in #90: the store and its permission tests.
 
 **Problem.** `docs/key-management.md` §4.4 says the student master secret lives only in the OS
 credential vault and "never leaves the machine". DataHub runs in the browser and has no vault.

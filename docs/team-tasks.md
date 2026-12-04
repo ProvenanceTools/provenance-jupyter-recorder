@@ -72,7 +72,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28 |
 | 7.3 | Chain recovery after a reload | M | 7.1 | **Several tabs (project lead)** | #29 |
-| 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 | #30 |
+| 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 (#48); the Python hash is in draft #91 | #30 |
 | 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | **Several tabs (project lead)** | #31 |
 | 7.6 | One session across browser tabs | M | — | **Several tabs (project lead)** | #32 |
 | 7.7 | Degraded mode and status item | M | — | — | #33 |
@@ -80,7 +80,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 8.1 | Terminal commands | M | 5.1 | — | #35 |
 | 8.2 | Git events | M | 5.1 | — | #36 |
 | 8.3 | Peer witnessing | M | 6.4 | — | #37 |
-| 8.4 | Identity and enrollment | L | 7.1 | Monorepo request 4 (wording) | #38 |
+| 8.4 | Identity and enrollment | L | 7.1 | Request 4 approved (#49); the store is in #90 | #38 |
 | 8.5 | Extension snapshot | S | — | — | #39 |
 | 9.1 | End-to-end test in real JupyterLab | M | 7.4 | Dependency approval (Galata) | #40 |
 | 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, checked 2026-11-18 (build note open) |
@@ -110,12 +110,12 @@ Outreach that is not code is at the end.
 | 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2); in review as monorepo PR #45 | #12 |
 | 2.3 | ~~View hash per `.ipynb` in the signed bundle manifest~~ **Dropped 2026-12-04**: check 8 computes it at ingest | — | — | — | — | #13 (closed) |
 | 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1; in review as monorepo PRs #46 (check 8) and #47 (server) | #14 |
-| 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3 | #15 |
+| 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3; in review as monorepo PR #48 | #15 |
 | 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | Owner agreement | #16 |
 | 2.7 | **JupyterLab-based notebook viewer in replay** (decided 2026-11-13) | `packages/analyzer/src/views/replay/` | L | 2.2 | Owner agreement (new UI dependencies) | #17 |
 | 2.8 | Add each `provjup` release's hash to the allowlist, through a pull request from `provjup`'s release step (decided) | `packages/analysis-core/src/heuristics/config/known-good-extension-hashes.json` | S | 2.5, a release | — | #18 |
 | 2.9 | `/architecture`: add the JupyterLab recorder to the ecosystem, roadmap and master diagrams (request 11; later, with the monorepo owner) | `tools/architecture/dot/`, `packages/analyzer/src/views/architecture/content/nodes/` | M | — | Owner agreement | #19 |
-| 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | Request 4 approval | #20 |
+| 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | **Approved:** monorepo PR #49 | #20 (closed) |
 | 2.11 | **`honeypot_similarity` heuristic and staff-only honeypot storage (v1)** | `analysis-core`, `analyzer` or `server` | L | — | Owner agreement (request 8) | #21 |
 | 2.12 | `cell.execute` event with an output digest, and run markers in the viewer | `packages/log-core`, `analyzer` | M | 2.2 | Request 6 | #56 |
 | 2.13 | Each code cell's language (shape A), and per-cell highlighting | `packages/log-core`, `analyzer` | S | 2.2 | Request 9 | #57 |
