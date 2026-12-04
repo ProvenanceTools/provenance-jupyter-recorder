@@ -62,6 +62,34 @@ describe('sourceEditDeltas', () => {
   });
 });
 
+describe('sourceEditDeltas in cells containing \\r', () => {
+  // The line-ending test (request 2): JupyterLab's model keeps every \r, and analysis-core
+  // replays splitting only on \n. Edits after a \r\n or a lone \r, in the cell and in a later
+  // cell, must land at the same offset in the replayed view and keep every \r.
+  const cells: CellSource[] = [
+    { id: 'crlf', cell_type: 'code', source: 'a = 1\r\nb = 2\rc = 3' },
+    { id: 'after', cell_type: 'code', source: 'd = 4' },
+  ];
+
+  it('logs an edit after a lone \\r on the \\r line, at its character offset', () => {
+    const deltas = sourceEditDeltas(new OffsetMap(cells), 0, cells[0]!.source, [
+      { retain: 13 },
+      { insert: 'X' },
+    ]);
+    expect(deltas).toEqual([
+      { range: { start: { line: 2, character: 6 }, end: { line: 2, character: 6 } }, text: 'X' },
+    ]);
+  });
+
+  it('replays edits after \\r\\n, after a lone \\r, and in a later cell, keeping every \\r', () => {
+    editReplays(cells, 0, [{ retain: 7 }, { delete: 1 }, { insert: 'B' }]);
+    editReplays(cells, 0, [{ retain: 12 }, { insert: 'X' }]);
+    editReplays(cells, 0, [{ retain: 5 }, { delete: 2 }, { insert: '\n' }]);
+    editReplays(cells, 0, [{ retain: 17 }, { insert: '\r\ne = 5' }]);
+    editReplays(cells, 1, [{ retain: 4 }, { delete: 1 }, { insert: '9' }]);
+  });
+});
+
 describe('cellListDeltas', () => {
   function listReplays(before: CellSource[], after: CellSource[]): void {
     const deltas = cellListDeltas(new OffsetMap(before), before, after);
