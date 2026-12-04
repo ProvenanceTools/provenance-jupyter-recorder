@@ -13,7 +13,7 @@ import {
   FLOOR_EVENT_KINDS,
   isEventKindCaptured,
 } from '../../../src/core/index';
-import type { HashedEnvelope, CapturePolicy } from '../../../src/core/index';
+import type { HashedEnvelope, CapturePolicy, CellExecutePayload } from '../../../src/core/index';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 
 describe('createSessionHost', () => {
@@ -167,6 +167,7 @@ describe('createSessionHost — capture policy', () => {
     selection_change: false,
     focus_change: false,
     terminal: false,
+    cell_execute: false,
     heartbeat_interval_ms: 30_000,
   };
 
@@ -230,6 +231,30 @@ describe('createSessionHost — capture policy', () => {
     host.emit('selection.change', SELECTION);
     host.emit('terminal.command', { terminal_id: 't1', command: 'ls' });
     expect(entries.map((e) => e.kind)).toEqual(['terminal.command']);
+  });
+
+  it('gates cell.execute and cell.outputs_clear together on cell_execute', () => {
+    const run: CellExecutePayload = {
+      path: 'hw.ipynb',
+      cell_id: 'c1',
+      source_sha256: 'a'.repeat(64),
+      execution_count: 1,
+      started_t: 0,
+      status: 'ok',
+      outputs: [],
+      output_count: 0,
+    };
+    const clear = { path: 'hw.ipynb', cell_ids: ['c1'] };
+
+    const off = makeHost(ALL_OFF);
+    expect(off.host.emit('cell.execute', run)).toBeNull();
+    expect(off.host.emit('cell.outputs_clear', clear)).toBeNull();
+    expect(off.entries).toHaveLength(0);
+
+    const on = makeHost({ ...ALL_OFF, cell_execute: true });
+    on.host.emit('cell.execute', run);
+    on.host.emit('cell.outputs_clear', clear);
+    expect(on.entries.map((e) => e.kind)).toEqual(['cell.execute', 'cell.outputs_clear']);
   });
 });
 

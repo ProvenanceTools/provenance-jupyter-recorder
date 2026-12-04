@@ -36,6 +36,8 @@ export {
   validateMetaShape,
   signCheckpoint,
   verifyCheckpoint,
+  cellOutputDigests,
+  CELL_EXECUTE_MAX_OUTPUTS,
 } from '@provenance/log-core';
 
 export type {
@@ -53,6 +55,9 @@ export type {
   SelectionChangePayload,
   FocusChangePayload,
   ExtSnapshotPayload,
+  CellExecutePayload,
+  CellOutputsClearPayload,
+  CellOutputProblem,
   Position,
   Range,
   Manifest,
