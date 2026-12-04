@@ -2,7 +2,7 @@
 
 Status: **ready to send**, 2026-12-04. First written 2026-10-30. **In review in the monorepo:**
 B7 as PR #44; request 1 as PRs #45 (`log-core`), #46 (check 8) and #47 (the server stores view
-shas), stacked; request 2 is answered by #45's vectors; request 6 as PR #51.
+shas), stacked; request 2 is answered by #45's vectors; request 6 as PR #51; request 9 as PR #52.
 
 `provjup` is the JupyterLab recorder for Provenance. It targets Data 100, 101 and 102 on
 Berkeley DataHub, with Data 100 first. It imports `log-core`, and the VS Code recorder's pure
@@ -33,7 +33,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 13 | `nbgitpuller` updates explained like git | Analyzer | **Answered:** no analyzer change; recorder half approved with conditions | No false flags on assignment updates |
 | 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
 | 6 | `cell.execute` with an output digest | Format change | **Merge PR #51** | Recording cell runs (`provjup` #93, #94) |
-| 9 | Each code cell's language | Format change | Choose field and event names | Highlighting non-Python cells |
+| 9 | Each code cell's language | Format change | **Merge PR #52** | Highlighting non-Python cells (`provjup` #95) |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | Keep 8 files stable for now | Nothing urgent |
 | 8 | Honeypot detection | Heuristic | Approve | Honeypots in v1 |
@@ -48,7 +48,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 3. **Request 4:** do you accept the home-directory secret rule and its stated weaknesses? **Yes: PR #49.**
 4. **Request 6:** should clearing outputs be its own event, and what cap on outputs per run?
    **Answered by PR #51:** its own event, and 32 digests.
-5. **Request 9:** what field and event names for the cell language?
+5. **Request 9:** what field and event names for the cell language? **Answered by PR #52:**
+   `doc.open.language` and `doc.language`.
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
    hash use `/` on every platform? Is `localeCompare` acceptable for VS Code?
 7. **Request 11:** do you want the `/architecture` update from us as a pull request?
@@ -360,9 +361,11 @@ Both stay drafts until #51 merges; then the fixtures are regenerated with `make 
 in JupyterLab 4.4.5. An interrupt (`KeyboardInterrupt`) and a cell skipped by "run all" after an
 earlier failure are recorded as `aborted`.
 
-**A note for #51's vectors:** in `capped`, the spread `...capped.value` overwrites the `outputs`
-key, so the vector keeps the 32 digests but not the 40 inputs. `provjup` rebuilds the inputs from
-the exporter. Keeping them under a separate key would make the vector self-contained.
+**Owner's reply (2026-12-04):** the choices above are approved: `aborted` for interrupted,
+skipped and dropped runs; `source_sha256` over the source the kernel received; the rename
+limitation documented in #94; and the merge order #51, #93, #94. The `capped` vector overwrote its
+inputs; #51 now exports them as `capped.inputs`. Once that is pushed, `provjup` regenerates the
+fixture and reads `capped.inputs` instead of rebuilding the inputs from the exporter.
 
 ## 7. A shared package for the recorders' pure helpers
 
@@ -426,6 +429,19 @@ before this lands fall back to Python.
 
 **Question for you:** the exact field and event names. **Needs:** the field or event in `log-core`
 with vectors, viewer support, and an `/architecture` update. Issue #57.
+
+**Answered (2026-12-04): in review as monorepo PR #52** (shape A), with vectors
+(`doc-language.json`):
+
+- `doc.open.language` on notebook opens: `metadata.language_info.name`, falling back to
+  `metadata.kernelspec.language`, verbatim. The key is left out when neither exists, never
+  `null`.
+- `doc.language { path, language }` on a kernel switch. An explicit `null` means the new kernel
+  reports no language. It is a floor kind, with no capture setting.
+- Cell magics are not recorded separately: they are already in the source.
+
+**Built in `provjup`** as draft #95, against #52's head, and checked in JupyterLab 4.4.5. #52 is
+independent of #51, so #95 is not stacked on #93 and #94.
 
 ## 10. Possible Windows bug in the VS Code recorder's `extension_hash`
 

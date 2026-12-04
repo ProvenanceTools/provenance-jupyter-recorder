@@ -62,7 +62,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 5.2 | Connect notebook edits to the recorder | M | 5.1 | — | — (done in #48) |
 | 5.3 | Record plain text files | M | 5.1 | — | — (done in #48) |
 | 5.4 | Refuse to record while real-time collaboration is on (decision 6) | S | 5.2 | — | #51 |
-| 5.5 | Record each code cell's language (decision 19) | S | 5.2 | Monorepo approval (request 9) | #55 |
+| 5.5 | Record each code cell's language (decision 19) | S | 5.2 | Monorepo PR #52 (request 9); draft #95 | #55 |
 | 6.1 | Heartbeats that survive hidden tabs | M | — | **Several tabs (project lead)** | #22 |
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
