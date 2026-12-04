@@ -8,14 +8,17 @@
  * `jupyter-documents.ts` calls these methods from JupyterLab's shared-model signals.
  * Everything here is synchronous and does no I/O.
  *
+ * Cell runs (Task 10, monorepo request 6): each run is a `cell.execute` when it ends, with a
+ * digest of its outputs, and outputs cleared without a run are a `cell.outputs_clear`. Both are
+ * skipped entirely, digests included, when the capture policy turns `cell_execute` off. Other
+ * kernel events are not recorded.
+ *
  * Not here, by design:
  * - paste, selection, focus and heartbeat events: their own modules, in Task 6;
- * - session.start / session.end: the session lifecycle, in Task 4;
- * - cell runs: a `cell.execute` event with an output digest (decisions 1 and 10, Task 10),
- *   once log-core has it (monorepo request 6). Other kernel events are not recorded.
+ * - session.start / session.end: the session lifecycle, in Task 4.
  */
 
-import { sha256Hex, type DocChangeDelta } from '../../core/index';
+import { sha256Hex, type CellOutputProblem, type DocChangeDelta } from '../../core/index';
 import {
   cellListDeltas,
   applySourceOps,
@@ -25,6 +28,11 @@ import {
 import { OffsetMap } from '../../notebook/offset-map';
 import { checkCells, textView, type CellSource, type ViewProblem } from '../../notebook/text-view';
 import { viewOfSavedNotebook } from '../../notebook/view-save';
+import {
+  cellExecutePayload,
+  cellOutputsClearPayload,
+  type RunEnd,
+} from '../events/cell-execute-payloads';
 import { docOpenPayload } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
@@ -33,15 +41,45 @@ export { MAX_INLINE_BYTES } from '../events/doc-events';
 
 export type OpenResult = { ok: true } | { ok: false; reason: ViewProblem | 'already_open' };
 
+/** What a cell holds when its run ends. */
+export interface CellRunState {
+  readonly executionCount: number | null;
+  /** The cell's outputs in nbformat JSON, in order. */
+  readonly outputs: readonly unknown[];
+}
+
+/** Recording cell runs. Passed only when the capture policy records them. */
+export interface RunRecording {
+  /** Milliseconds since the session started: the clock of the envelope's `t`. */
+  elapsedMs(): number;
+}
+
+/** A run that could not be recorded, because a cell's output could not be digested. */
+export interface RunProblem {
+  readonly cellId: string;
+  readonly problem: CellOutputProblem;
+}
+
+interface PendingRun {
+  cellId: string;
+  source: string;
+  startedT: number;
+}
+
 interface OpenNotebook {
   cells: CellSource[];
   map: OffsetMap;
+  /** Runs scheduled and not yet ended, oldest first. */
+  runs: PendingRun[];
 }
 
 export class NotebookWiring {
   private readonly open = new Map<string, OpenNotebook>();
 
-  constructor(private readonly host: Pick<SessionHost, 'emit'>) {}
+  constructor(
+    private readonly host: Pick<SessionHost, 'emit'>,
+    private readonly runs: RunRecording | null = null,
+  ) {}
 
   isOpen(path: string): boolean {
     return this.open.has(path);
@@ -54,7 +92,7 @@ export class NotebookWiring {
     if (problem !== null) return { ok: false, reason: problem };
 
     const copy = cells.map((cell) => ({ ...cell }));
-    this.open.set(path, { cells: copy, map: new OffsetMap(copy) });
+    this.open.set(path, { cells: copy, map: new OffsetMap(copy), runs: [] });
 
     this.host.emit('doc.open', docOpenPayload(path, textView(copy)));
     return { ok: true };
@@ -135,9 +173,82 @@ export class NotebookWiring {
     this.host.emit('doc.save', { path, sha256 });
   }
 
+  /**
+   * A code cell's run was scheduled. `source` is the source the kernel is given. A cell run
+   * again before its first run ends has two runs pending: the kernel runs them in order, so
+   * they end in order.
+   */
+  runScheduled(path: string, cellId: string, source: string): void {
+    if (this.runs === null) return;
+    const notebook = this.open.get(path);
+    if (notebook === undefined) return;
+    notebook.runs.push({ cellId, source, startedT: this.runs.elapsedMs() });
+  }
+
+  /**
+   * A cell's run ended. Without a scheduled run there is nothing to record: a Markdown cell
+   * rendering reports a run end too, and so does a run scheduled before recording began.
+   */
+  runEnded(
+    path: string,
+    cellId: string,
+    end: RunEnd,
+    state: CellRunState,
+  ): CellOutputProblem | null {
+    const notebook = this.open.get(path);
+    if (notebook === undefined) return null;
+    const index = notebook.runs.findIndex((run) => run.cellId === cellId);
+    if (index === -1) return null;
+    const [run] = notebook.runs.splice(index, 1);
+    return run === undefined ? null : this.emitRun(path, run, end, state);
+  }
+
+  /**
+   * No pending run in the notebook will end: its kernel restarted, stopped or changed, or the
+   * notebook is closing. Each is recorded as `aborted`, oldest first.
+   */
+  runsAbandoned(path: string, stateOf: (cellId: string) => CellRunState): RunProblem[] {
+    const notebook = this.open.get(path);
+    if (notebook === undefined) return [];
+    const pending = notebook.runs.splice(0);
+    const problems: RunProblem[] = [];
+    for (const run of pending) {
+      const problem = this.emitRun(path, run, { kind: 'abandoned' }, stateOf(run.cellId));
+      if (problem !== null) problems.push({ cellId: run.cellId, problem });
+    }
+    return problems;
+  }
+
+  /** Outputs were cleared from these cells without a run. */
+  outputsCleared(path: string, cellIds: readonly string[]): void {
+    if (this.runs === null || cellIds.length === 0 || !this.open.has(path)) return;
+    this.host.emit('cell.outputs_clear', cellOutputsClearPayload(path, cellIds));
+  }
+
+  /** Runs still pending are dropped: call `runsAbandoned` first to record them. */
   closed(path: string): void {
     if (!this.open.delete(path)) return;
     this.host.emit('doc.close', { path });
+  }
+
+  private emitRun(
+    path: string,
+    run: PendingRun,
+    end: RunEnd,
+    state: CellRunState,
+  ): CellOutputProblem | null {
+    const payload = cellExecutePayload({
+      path,
+      cellId: run.cellId,
+      source: run.source,
+      startedT: run.startedT,
+      end,
+      executionCount: state.executionCount,
+      outputs: state.outputs,
+    });
+    if (!payload.ok) return payload.error;
+    this.host.emit('cell.execute', payload.value);
+    return null;
   }
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {
