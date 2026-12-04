@@ -24,7 +24,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | # | Request | Type | We need from you | Unblocks |
 | --- | --- | --- | --- | --- |
 | B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Land it | `provjup` writing `host` instead of the deprecated `vscode` block |
-| 1 | Notebook text view, view hashes, check 8 | Format change | Approval, then the change | **Any student use** |
+| 1 | Notebook text view and check 8 | Format change | **Agreed; you're implementing it** | **Any student use** |
 | 2 | Text-view edge cases | Format decision | Approve three answers | Finalizing request 1 |
 | 3 | `extension_hash` vectors and release hashes | Vectors, process | Add vectors; accept release PRs | The rolling seal, and so submissions |
 | 4 | Home-directory secret rule | Security policy | Approve the wording | Enrollment |
@@ -99,21 +99,48 @@ import numpy as np
 ## Question 2
 ```
 
+Agreed with you on 2026-12-04:
+
 | Package | Change |
 | --- | --- |
-| `log-core` | Optional `view` field on `DocOpenPayload` |
-| `log-core` | `ipynb-source-v1` projection function, with test vectors |
-| `log-core` | View sha256 per `.ipynb` in the signed manifest |
-| `analysis-core` | Check 8 compares view hashes for `view`-tagged paths |
+| `log-core` | Optional `view?: 'ipynb-source-v1'` on `DocOpenPayload`. Nothing rejects unknown payload keys, so current analyzers accept it and ignore it |
+| `log-core` | The `ipynb-source-v1` projection, **and its parser** (the view back to cells, for request 5's viewer), with test vectors, including `\r\n` and a lone `\r` (request 2). `provjup` then imports it and deletes its own `text-view.ts` |
+| `analysis-core`, server | Check 8 compares view hashes for `view`-tagged paths, under the rules below |
+
+**Dropped: a view sha256 per `.ipynb` in the signed manifest** (decided 2026-12-04; issue #13
+closed). Check 8 never needs a hash someone else computed. At ingest it has the submitted
+notebook's bytes (`parse-bundle.ts`), so it computes the view sha itself with the projection and
+stores it next to the per-file hashes ingest already keeps. Re-runs after the source is stripped
+reuse the stored value. The signed field could only have helped submissions ingested before that
+storage existed, and no Jupyter submission can be one. Non-final rolling seals are ignored in
+favour of the real bytes anyway, and the tamper check keeps comparing raw bytes to the manifest's
+sha256, unchanged. So the field would have been a signed format addition that nothing reads.
+
+**Check 8's rules for notebook views:**
+
+- **Which paths are views:** those whose `doc.open` events carry `view`. If a path's `doc.open`
+  events disagree about `view`, the verdict is `unknown`, not `mismatch`: never invent an
+  accusation.
+- **A submitted notebook that can't be projected** (missing cell ids, nbformat before 4.5,
+  corrupt JSON): `unknown`, with the reason, not `mismatch`.
+- **Storage:** view shas under their own key, next to `submitted_shas`, not mixed into it, so each
+  stored value keeps one meaning and existing rows are unchanged.
+
+**No other check changes.** Check 7 (replaying edits to each saved hash) works as it is, because
+every hash in `provjup`'s log refers to the view.
+
+**No version bump** (decided 2026-12-04): the field is optional and nothing rejects it.
 
 No new event types are needed. The full draft definition is in `provjup`'s `README.md` under
 "Notebook text view". `provjup` already records this way, and its tests replay recorded edits to
 exactly the view of the notebook JupyterLab saved.
 
-**Ship order.** The check 8 change must deploy before any Jupyter recorder ships. Otherwise
-analyzers report false "edited outside the recording" mismatches against real students.
+**Ship order.** The check 8 change must deploy before any `provjup` release. Current analyzers
+ignore `view`, so they would compare raw `.ipynb` bytes and flag every Jupyter student.
 
-**Approval needed:** the three `log-core` changes and the projection definition. Issues #12–14.
+**Your plan:** two pull requests from your fork. First `log-core` (the field, the projection and
+parser, the vectors). Then `analysis-core` and the server (check 8 and storing the view shas), which
+also updates the check 8 and `doc.open` details on `/architecture`. Issues #12 and #14.
 
 ## 2. Text-view edge cases
 

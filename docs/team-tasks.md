@@ -108,8 +108,8 @@ Outreach that is not code is at the end.
 | --- | --- | --- | --- | --- | --- | --- |
 | 2.1 | Add `'jupyterlab'` to `HostInfo.editor` | `packages/log-core/src/events.ts` | S | — | Already approved; just not done (B7) | #11 |
 | 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2) | #12 |
-| 2.3 | View hash per `.ipynb` in the signed bundle manifest | `packages/log-core` | M | 2.2 | Request 1 | #13 |
-| 2.4 | **Check 8 compares view hashes for notebooks. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2, 2.3 | Request 1 | #14 |
+| 2.3 | ~~View hash per `.ipynb` in the signed bundle manifest~~ **Dropped 2026-12-04**: check 8 computes it at ingest | — | — | — | — | #13 (closed) |
+| 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1 | #14 |
 | 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3 | #15 |
 | 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | Owner agreement | #16 |
 | 2.7 | **JupyterLab-based notebook viewer in replay** (decided 2026-11-13) | `packages/analyzer/src/views/replay/` | L | 2.2 | Owner agreement (new UI dependencies) | #17 |
@@ -131,8 +131,14 @@ Outreach that is not code is at the end.
   `src/notebook/text-view.ts`. Settle the edge cases in request 2 first: notebooks before
   nbformat 4.5, lines that look like cell boundaries, and `\r\n`.
 - **2.4 is the critical one.** Students submit the `.ipynb` with outputs, whose bytes never
-  match the recording. Check 8 must compare the view hash for `view`-tagged paths instead. Old
-  analyzers without this change would flag every notebook submission, so it ships first.
+  match the recording. Check 8 must compare the view hash for `view`-tagged paths instead,
+  computing it from the submitted bytes at ingest and storing it next to `submitted_shas`.
+  `unknown`, not `mismatch`, when a path's `doc.open` events disagree about `view` or the
+  submitted notebook can't be projected. Old analyzers without this change would flag every
+  notebook submission, so it ships first. The monorepo owner is implementing 2.2 and 2.4
+  (agreed 2026-12-04).
+- **Then in `provjup`:** import the projection from `log-core` and delete
+  `src/notebook/text-view.ts`, with our tests passing `log-core`'s vectors.
 - **2.5:** `update-hashes` sorts paths with `localeCompare`, while `provjup` will use byte order.
   The owner decides how a `provjup` hash is computed and added.
 - **2.6:** DataHub distributes assignments with `nbgitpuller`; its updates should be explained,
