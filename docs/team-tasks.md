@@ -106,10 +106,10 @@ Outreach that is not code is at the end.
 
 | ID | Change | Where in the monorepo | Size | Depends on | Blocked by | Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2.1 | Add `'jupyterlab'` to `HostInfo.editor` | `packages/log-core/src/events.ts` | S | — | Already approved; just not done (B7) | #11 |
-| 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2) | #12 |
+| 2.1 | Add `'jupyterlab'` to `HostInfo.editor` | `packages/log-core/src/events.ts` | S | — | Already approved; in review as monorepo PR #44 (B7) | #11 |
+| 2.2 | `view` field on `DocOpenPayload`, `ipynb-source-v1` projection, test vectors | `packages/log-core` | M | — | Request 1 and edge cases, request 2 (B1, B2); in review as monorepo PR #45 | #12 |
 | 2.3 | ~~View hash per `.ipynb` in the signed bundle manifest~~ **Dropped 2026-12-04**: check 8 computes it at ingest | — | — | — | — | #13 (closed) |
-| 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1 | #14 |
+| 2.4 | **Check 8 compares view hashes for notebooks, computed from the submitted bytes at ingest. Deploy before any student uses the recorder** | `packages/analysis-core/src/validation/verify-submitted-code.ts` | M | 2.2 | Request 1; in review as monorepo PRs #46 (check 8) and #47 (server) | #14 |
 | 2.5 | Export vectors for the text view and `extension_hash`; decide how a `provjup` release hash reaches the allowlist | `tools/export-conformance-vectors.ts`, `scripts/update-extension-hash-allowlist.mjs` | M | 2.2 | Request 3 | #15 |
 | 2.6 | Treat `nbgitpuller` updates like git when explaining external changes | `packages/analysis-core/src/index/classify-external-changes.ts` | M | — | Owner agreement | #16 |
 | 2.7 | **JupyterLab-based notebook viewer in replay** (decided 2026-11-13) | `packages/analyzer/src/views/replay/` | L | 2.2 | Owner agreement (new UI dependencies) | #17 |
@@ -137,8 +137,29 @@ Outreach that is not code is at the end.
   submitted notebook can't be projected. Old analyzers without this change would flag every
   notebook submission, so it ships first. The monorepo owner is implementing 2.2 and 2.4
   (agreed 2026-12-04).
-- **Then in `provjup`:** import the projection from `log-core` and delete
-  `src/notebook/text-view.ts`, with our tests passing `log-core`'s vectors.
+- **Then in `provjup`,** once the monorepo PRs merge (list from the monorepo owner, 2026-12-03):
+  - **After #44 (2.1):** update the `vendor/provenance` submodule; write
+    `session.start.host = { editor: 'jupyterlab', … }` and stop writing the `vscode` block. The
+    analyzer doesn't read `host.editor` yet, so sessions look the same in the UI.
+  - **After #45 (2.2):** update the submodule. Delete `src/notebook/text-view.ts` and
+    `view-save.ts` and use `log-core`'s `ipynbSourceView`, `ipynbCellHeader`, `notebookCells`
+    and `ipynbSourceViewOf`; the error names are the same. Pass the saved file's bytes, so a
+    leading BOM is handled the way the analyzer handles it. Remove our own projection hash
+    tests (`log-core`'s `notebook-view.test.ts` pins them) and keep the replay tests against what
+    JupyterLab saved. Set `view: IPYNB_SOURCE_V1` on every `doc.open` of a `.ipynb`.
+  - **Every hash and offset logged for a `.ipynb` refers to the view:** `doc.open` `sha256`,
+    `line_count` and `content`; `doc.change` offsets; `doc.save` `sha256`; and, with 6.4,
+    `fs.external_change` `old_hash` and `new_hash`.
+  - **In the seal (7.3),** `submission_files[].sha256` stays the hash of the raw file bytes: the
+    analyzer's tamper check depends on it.
+  - **A gate test** running `scripts/verify-bundle-with-analyzer.mjs` on a real recorded notebook
+    bundle: a cell run after the last save must pass check 8, an edit outside the recording must
+    fail, and a provisional rolling seal must be covered. Needs #46, #47 and the seal (7.3).
+  - **README:** "Notebook text view" goes from draft to "pinned in `log-core`'s
+    `notebook-view.ts`", and the request 2 decisions are marked pinned.
+  - **Release:** no build that records notebooks until #46 and #47 are deployed on the analyzer
+    the courses use. Without them, every notebook whose cells ran reads as edited outside the
+    recording.
 - **2.5:** `update-hashes` sorts paths with `localeCompare`, while `provjup` will use byte order.
   The owner decides how a `provjup` hash is computed and added.
 - **2.6:** DataHub distributes assignments with `nbgitpuller`; its updates should be explained,
@@ -158,7 +179,7 @@ Outreach that is not code is at the end.
      and report back to the project owner before building further. Try the smallest set first,
      for example `@jupyterlab/cells` with `rendermime`, before the full notebook package.
   2. **Model from the view:** turn the replayed view into cells with log-core's view parser
-     (2.2), and update the notebook model incrementally as `doc.change` events apply.
+     (moved from 2.2 to this task), and update the notebook model incrementally as `doc.change` events apply.
   3. **Read-only rendering:** highlighted code cells and rendered Markdown. No kernel, no
      editing, no outputs, which are not recorded.
   4. **Port the replay overlays** now on Monaco (gutter decorations, line hover, cursor marker,
@@ -174,8 +195,8 @@ Outreach that is not code is at the end.
 
   Needs the monorepo owner's approval for the new analyzer dependencies, their license notices
   and the bundle size. It was part of Task 10, but notebook replay needs it either way.
-- **2.2 now includes the view's parser,** the inverse of the projection, so the analyzer and the
-  recorder agree on where cells start. This makes the look-alike header edge case (request 2)
+- **The view's parser** (the inverse of the projection) moved from 2.2 to 2.7 on 2026-12-03; #45
+  doesn't include it. It lets the analyzer and the recorder agree on where cells start. This makes the look-alike header edge case (request 2)
   matter for correctness, not only display: a cell containing a line like `# %% [code] id=…`
   would otherwise be split in two by the viewer.
 - **2.9** is required by the monorepo's `CLAUDE.md` for any new recorder.

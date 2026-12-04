@@ -1,6 +1,8 @@
 # Requests for the monorepo owner
 
-Status: **ready to send**, 2026-12-04. First written 2026-10-30.
+Status: **ready to send**, 2026-12-04. First written 2026-10-30. **In review in the monorepo:**
+B7 as PR #44; request 1 as PRs #45 (`log-core`), #46 (check 8) and #47 (the server stores view
+shas), stacked; request 2 is answered by #45's vectors.
 
 `provjup` is the JupyterLab recorder for Provenance. It targets Data 100, 101 and 102 on
 Berkeley DataHub, with Data 100 first. It imports `log-core`, and the VS Code recorder's pure
@@ -23,9 +25,9 @@ has already decided, what we need from you, and what it unblocks. Everything has
 
 | # | Request | Type | We need from you | Unblocks |
 | --- | --- | --- | --- | --- |
-| B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Land it | `provjup` writing `host` instead of the deprecated `vscode` block |
-| 1 | Notebook text view and check 8 | Format change | **Agreed; you're implementing it** | **Any student use** |
-| 2 | Text-view edge cases | Format decision | Approve three answers | Finalizing request 1 |
+| B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Merge PR #44 | `provjup` writing `host` instead of the deprecated `vscode` block |
+| 1 | Notebook text view and check 8 | Format change | **Merge and deploy PRs #45, #46, #47** | **Any student use** |
+| 2 | Text-view edge cases | Format decision | Answered by #45's vectors | Finalizing request 1 |
 | 3 | `extension_hash` vectors and release hashes | Vectors, process | Add vectors; accept release PRs | The rolling seal, and so submissions |
 | 4 | Home-directory secret rule | Security policy | Approve the wording | Enrollment |
 | 13 | `nbgitpuller` updates explained like git | Analyzer | Approve the approach | No false flags on assignment updates |
@@ -55,7 +57,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 
 ## B7. `'jupyterlab'` in `HostInfo.editor`
 
-**Already approved; it only needs to land.** Issue #11.
+**Already approved; in review as monorepo PR #44.** Issue #11.
 
 **Where it stands** (checked with you at `fe3a290b`):
 
@@ -104,7 +106,7 @@ Agreed with you on 2026-12-04:
 | Package | Change |
 | --- | --- |
 | `log-core` | Optional `view?: 'ipynb-source-v1'` on `DocOpenPayload`. Nothing rejects unknown payload keys, so current analyzers accept it and ignore it |
-| `log-core` | The `ipynb-source-v1` projection, **and its parser** (the view back to cells, for request 5's viewer), with test vectors, including `\r\n` and a lone `\r` (request 2). `provjup` then imports it and deletes its own `text-view.ts` |
+| `log-core` | The `ipynb-source-v1` projection with test vectors, including `\r\n` and a lone `\r` (request 2). It reads a notebook's string or bytes (strict UTF-8, a leading BOM dropped). `provjup` then imports it and deletes its own `text-view.ts` and `view-save.ts`. The parser from the view back to cells moved to request 5, where the viewer needs it |
 | `analysis-core`, server | Check 8 compares view hashes for `view`-tagged paths, under the rules below |
 
 **Dropped: a view sha256 per `.ipynb` in the signed manifest** (decided 2026-12-04; issue #13
@@ -138,11 +140,25 @@ exactly the view of the notebook JupyterLab saved.
 **Ship order.** The check 8 change must deploy before any `provjup` release. Current analyzers
 ignore `view`, so they would compare raw `.ipynb` bytes and flag every Jupyter student.
 
-**Your plan:** two pull requests from your fork. First `log-core` (the field, the projection and
-parser, the vectors). Then `analysis-core` and the server (check 8 and storing the view shas), which
-also updates the check 8 and `doc.open` details on `/architecture`. Issues #12 and #14.
+**In review** (opened 2026-12-03, stacked): monorepo PR #45 (`log-core`: the field, the
+projection, the vectors), #46 (`analysis-core`: check 8, with the `/architecture` update) and #47
+(the server stores view shas next to `submitted_shas`). Issues #12 and #14.
+
+**Checked against `provjup`** (2026-12-03): every pinned view and sha256 in #45's
+`notebook-view.test.ts`, and every error case, gives the same result from `provjup`'s current
+projection. So switching to `log-core`'s changes no recorded hash. The one difference: #45 accepts
+a notebook with a leading BOM when given bytes, where `provjup` (given text) reads it as
+`not_a_notebook` and falls back to the in-memory view's hash. Passing bytes after the switch
+removes it.
+
+**Ship order for `provjup`:** no build that records notebooks is released until #46 and #47 are
+deployed on the analyzer the courses use.
 
 ## 2. Text-view edge cases
+
+**Answered by monorepo PR #45** (2026-12-03): its vectors pin all three decisions below
+(`\r\n` and a lone `\r` kept, a lookalike header not escaped, no view without cell ids). They are
+final once #45 merges. `provjup` keeps refusing notebooks without cell ids or with duplicate ids.
 
 The view is hashed, so one different character changes the result. These need fixed answers
 before the format is finalized.
@@ -245,7 +261,8 @@ editor per cell goes back to the project owner.
   Lumino, as published npm packages with no fork. The exact list comes from a spike. They are
   lazy-loaded, so only notebook replay pays for them. License notices are needed.
 - **A view parser in `log-core`,** the inverse of the request 1 projection, with vectors, so the
-  analyzer and the recorder agree on cell boundaries.
+  analyzer and the recorder agree on cell boundaries. Moved here from request 1 (2026-12-03): it
+  is not in #45, and only the viewer needs it.
 - **The replay overlays** (gutter decorations, line hover, cursor marker, contributor ribbons)
   ported from Monaco to each cell's CodeMirror editor.
 
