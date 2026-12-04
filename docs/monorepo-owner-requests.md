@@ -12,8 +12,8 @@ saves, selections, window focus, the installed extensions and signed checkpoints
 recording, a status item and degraded mode are in review. It has been
 tested in real JupyterLab 4.4.5 and 4.5.0, the versions Data 101–102 and Data 100 run. A student's
 logs reach the Otter submission zip and replay exactly to the submitted notebook. Students can't
-use it yet: the analyzer cannot read notebook recordings until requests B7, 1 and 2 land, and
-check 8 must be deployed first.
+use it yet: the analyzer cannot read notebook recordings until requests 1 and 2 land, and check 8
+must be deployed first.
 
 Each request says what we ask, why, what the project owner (and, where noted, the project lead)
 has already decided, what we need from you, and what it unblocks. Everything has a GitHub issue in
@@ -23,7 +23,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 
 | # | Request | Type | We need from you | Unblocks |
 | --- | --- | --- | --- | --- |
-| B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Land it | Correct editor in every log |
+| B7 | `'jupyterlab'` in `HostInfo.editor` | Format (already approved) | Land it | `provjup` writing `host` instead of the deprecated `vscode` block |
 | 1 | Notebook text view, view hashes, check 8 | Format change | Approval, then the change | **Any student use** |
 | 2 | Text-view edge cases | Format decision | Approve three answers | Finalizing request 1 |
 | 3 | `extension_hash` vectors and release hashes | Vectors, process | Add vectors; accept release PRs | The rolling seal, and so submissions |
@@ -55,9 +55,34 @@ has already decided, what we need from you, and what it unblocks. Everything has
 
 ## B7. `'jupyterlab'` in `HostInfo.editor`
 
-**Already approved; it only needs to land.** `HostInfo.editor` accepts `'vscode'`, `'jetbrains'`
-and `'neovim'`. Until it accepts `'jupyterlab'`, `provjup` writes the older VS Code block in
-`session.start`, so the analyzer cannot tell a JupyterLab session from a VS Code one. Issue #11.
+**Already approved; it only needs to land.** Issue #11.
+
+**Where it stands** (checked with you at `fe3a290b`):
+
+- `HostInfo.editor` is `'vscode' | 'jetbrains' | 'neovim'` as a TypeScript type only
+  (`events.ts:36`). Nothing in `log-core`, `analysis-core` or the server checks the value at
+  runtime, so a bundle with `editor: 'jupyterlab'` already loads and validates. What blocks
+  `provjup` is its own TypeScript build.
+- Nothing reads `host.editor`, or `recorder.extension_id`, today. So B7 does not make the analyzer
+  show which editor recorded a session, and we are **not** asking for that: it isn't needed for v1.
+- Until B7 lands, `provjup` writes the deprecated `vscode` block in `session.start`, filled with
+  JupyterLab's version.
+
+**The change:**
+
+- `events.ts:36`: add `'jupyterlab'`, and update the comment above it, which still says `provjet`
+  and `provnvim` "have to pretend into a field named `vscode`".
+- **No format version bump** (decided by the project owner, 2026-12-04): it only adds a value,
+  and older analyzers already accept it because nothing validates it.
+- No test-vector change, since no vector covers `host`. Add one small `log-core` test so the
+  accepted values are pinned.
+- No `/architecture` change for this: the page doesn't list editor values.
+
+**What `provjup` does once it lands** (decided by the project owner, 2026-12-04): write
+`host: { editor: 'jupyterlab', editor_version, editor_build: '', platform }` and **drop the
+`vscode` block** entirely. That goes one step further than the VS Code recorder, which still writes
+both during the reader-before-writer migration; nothing reads `vscode` either, so dropping it
+breaks no reader.
 
 ## 1. Notebook format additions
 
@@ -360,6 +385,11 @@ regenerated SVGs and node details.
 
 Each new or renamed node needs its detail in `content/nodes/<diagram>.ts`, or
 `nodes.coverage.test.ts` fails.
+
+**One correction on the page today:** `content/nodes/ecosystem.ts` says "producer identity is
+carried in `session.start.recorder.extension_id`, so the analyzer tells hosts apart". Nothing in
+`analysis-core`, the analyzer or the server reads `extension_id` (see B7), so that sentence should
+change.
 
 **Question for you:** do you want this from us, as a pull request, or will you make it yourself?
 Issue #19.
