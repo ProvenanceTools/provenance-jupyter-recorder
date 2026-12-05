@@ -2,7 +2,7 @@
 
 Status: **ready to send**, 2026-12-04. First written 2026-10-30. **In review in the monorepo:**
 B7 as PR #44; request 1 as PRs #45 (`log-core`), #46 (check 8) and #47 (the server stores view
-shas), stacked; request 2 is answered by #45's vectors; request 6 as PR #51; request 9 as PR #52.
+shas), stacked; request 2 is answered by #45's vectors; request 6 as PR #51; request 9 as PR #52; request 7 as PR #56.
 
 `provjup` is the JupyterLab recorder for Provenance. It targets Data 100, 101 and 102 on
 Berkeley DataHub, with Data 100 first. It imports `log-core`, and the VS Code recorder's pure
@@ -35,7 +35,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 6 | `cell.execute` with an output digest | Format change | **Merge PR #51** | Recording cell runs (`provjup` #93, #94) |
 | 9 | Each code cell's language | Format change | **Merge PR #52** | Highlighting non-Python cells (`provjup` #95) |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
-| 7 | Shared package for the recorders' helpers | Refactor | Keep 8 files stable for now | Nothing urgent |
+| 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
 | 8 | Honeypot detection | Heuristic | Approve | Honeypots in v1 |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | Two answers | Nothing in `provjup`; affects VS Code students |
 | 11 | `provjup` on `/architecture` | Docs | Us or you? | An up-to-date map |
@@ -382,6 +382,16 @@ silent, so this is not urgent.
 **Request:** move them into a shared package later, for example `packages/recorder-core`, imported
 by the VS Code recorder and `provjup`; the JetBrains and Neovim recorders could check against it
 too. Until then, please treat these files' paths and exports as used by `provjup`. Issue #58.
+
+**Answered (2026-12-04): monorepo PR #56 pins the eight paths above.**
+- A lint rule keeps them free of `vscode` and Node imports.
+- A contract test fails on any move, rename, export change or new import.
+- The monorepo's CLAUDE.md now requires a PR that also notifies `provjup` before any of them
+  changes.
+
+Nothing changes in `provjup`. The eight are exactly the helpers it imports, or will import for
+external changes (6.4). Moving them into a shared package such as `recorder-core` stays open
+under #58.
 
 ## 8. Honeypot detection in the analyzer
 
