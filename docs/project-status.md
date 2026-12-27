@@ -62,8 +62,7 @@ them are small and listed below.
 | #82 | Otter zip check and demo guide (9.5, part) | — |
 | #85 | `terminal.open` (8.1) | — |
 | #87 → #88 → this page's PR | Docs: confirmations, the monorepo requests, this update | — |
-| #89 | Test: positions count lines only at `
-` | — |
+| #89 | Test: positions count lines only at `\n` | — |
 | #90 | Identity store, `0600` in a `0700` folder (8.4, part) | — |
 | #91 | `extension_hash` (7.4, part) | Monorepo PR #48 |
 | #93 → #94 | `cell.execute` and `cell.outputs_clear` (Task 10) | Monorepo PR #51 |
