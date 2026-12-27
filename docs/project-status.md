@@ -1,6 +1,6 @@
 # Project status: provjup
 
-Updated 2026-11-16. This page summarizes where the JupyterLab recorder stands. Details live in:
+Updated 2026-12-27. This page summarizes where the JupyterLab recorder stands. Details live in:
 
 - [`plans/2026-10-30-plan.md`](plans/2026-10-30-plan.md): the full plan and task breakdown
 - [`plans/2026-11-13-task-5-edits.md`](plans/2026-11-13-task-5-edits.md): the step-by-step log of the latest task
@@ -8,22 +8,29 @@ Updated 2026-11-16. This page summarizes where the JupyterLab recorder stands. D
 
 ## Where things stand
 
-In JupyterLab 4.5.0, the version Data 100 runs, the extension finds verified assignment
-folders, starts a session for each, and writes a hash-chained log. Typing in notebooks and
-text files is recorded one event per keystroke and replays exactly (Task 5), along with
-selections and window focus (6.2), and `.slog.meta` is written (7.1). Paste, heartbeats and
-external changes come next (Task 6). All of it is merged into `scaffold/initial`. Rechecked
-in real JupyterLab on 2026-11-15.
+In JupyterLab 4.4.5 and 4.5.0, the versions Data 101–102 and Data 100 run, the extension finds
+verified assignment folders, starts a session for each, and writes a hash-chained log. Merged into
+`scaffold/initial`: typing in notebooks and text files, one event per keystroke, replaying exactly
+(Task 5); selections and window focus (6.2); `.slog.meta` (7.1); signed checkpoints (7.2); the
+refusal to record during real-time collaboration (5.4); and the installed-extensions snapshot (8.5).
+
+In review, as 18 open pull requests (#80 to #98): pastes (6.3), cell runs (Task 10), the notebook's
+language (5.5), terminals opened (8.1), the status item and degraded mode (7.7), the identity store
+(8.4), `extension_hash` (7.4), the server side of external changes (6.4), the JupyterLab 4.4.5 build
+(9.2) and the Otter zip check (9.5). On 2026-12-27 all 18 were merged together locally and
+checked: every test, typecheck, lint and the production build pass, and in real JupyterLab 4.4.5 the
+merged build records a cell run, a paste and the notebook's language, and its log replays to the
+saved notebook.
 
 | Area | State |
 | --- | --- |
 | Build and install | Working: `npm install`, `npm test`, `pip install -e .` |
-| `log-core` | Git submodule at monorepo commit `fe3a290`, built locally |
+| `log-core` | Git submodule at monorepo commit `fe3a290`, built locally. #93 and #94 point it at monorepo PR #51, and #95 at PR #52, until those merge |
 | Session host | Ported from VS Code; every entry hash-chained |
 | Notebook text view and deltas | Implemented and tested; keystroke p99 0.3 to 0.4 ms in real JupyterLab on a 2 MB notebook (`scripts/browser-keystroke-check.mjs`), 0.13 to 0.17 ms in `npm run bench` |
-| Tests | 161 TypeScript and 49 Python passing; 65 to-do stubs (57 after #69); conformance vectors match a fresh export |
+| Tests | With all open PRs merged: 338 TypeScript and 129 Python passing (3 POSIX-only tests skip on Windows), 40 to-do stubs; conformance vectors match their exports |
 | Activation and session logs | Working in real JupyterLab (Task 4); `.slog.meta` written atomically (7.1) |
-| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2). Paste, heartbeats and external changes are still to do in Task 6 |
+| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2). Pastes in review (#96); heartbeats wait on decision 18; external changes: server side in review (#97, #98), browser side waits on a decision |
 | VS Code helpers | Imported from the submodule through `src/vscode-recorder/` (6.0) |
 
 ## Progress
@@ -44,9 +51,37 @@ in real JupyterLab on 2026-11-15.
 
 ### Open pull requests
 
-| PR | Contents |
-| --- | --- |
-| [#69](https://github.com/ProvenanceTools/provenance-jupyter-recorder/pull/69) | Deletes the placeholder stubs for the imported VS Code helpers (finishes 6.0, #52) |
+Stacked pull requests merge in order, base first. All 18 merge together; the conflicts between
+them are small and listed below.
+
+| PR | Contents | Waits on |
+| --- | --- | --- |
+| #80 | Conformance checks for Manifest 2.0 chains and the encrypted session key | — |
+| #81 → #84 → #86 | Build against JupyterLab 4.4.5 (9.2), then the status item and degraded mode (7.7) | — |
+| #83 | Browser check: save wait, checkpoints and snapshots | — |
+| #82 | Otter zip check and demo guide (9.5, part) | — |
+| #85 | `terminal.open` (8.1) | — |
+| #87 → #88 → this page's PR | Docs: confirmations, the monorepo requests, this update | — |
+| #89 | Test: positions count lines only at `
+` | — |
+| #90 | Identity store, `0600` in a `0700` folder (8.4, part) | — |
+| #91 | `extension_hash` (7.4, part) | Monorepo PR #48 |
+| #93 → #94 | `cell.execute` and `cell.outputs_clear` (Task 10) | Monorepo PR #51 |
+| #95 | The notebook's language (5.5) | Monorepo PR #52 |
+| #96 | Paste detection (6.3) | — |
+| #97 → #98 | Server-side disk watcher and its event stream (6.4, part) | — |
+
+**Conflicts when they merge** (checked 2026-12-27; each takes both sides):
+
+- `src/index.ts`: #85, #94 and #96 each add to the plugin's top comment and its imports.
+- `src/core/index.ts` and `tests/conformance/fixtures/README.md`: #93, #95 and #96 each add exports
+  and fixture notes.
+- #95 against #93 and #94: `notebook-wiring.ts`, `jupyter-documents.ts` and their tests both add
+  to the same places (keep `runs: []` and `language` in the open-notebook record). The submodule
+  needs a monorepo commit with both #51 and #52, which exists only once both merge there.
+- `recording-session.ts`: #96 routes document events through the paste correlator, and #94 passes
+  `runs` to `NotebookWiring`; the merged line is `new NotebookWiring({ emit: emitDocument }, runs)`.
+- `provjup/api/routes.py`: #85 and #98 each add a route.
 
 ## Tasks
 
@@ -57,11 +92,11 @@ in real JupyterLab on 2026-11-15.
 | 3 | Real build | **Done**, in PRs #2 to #5; blockers B4 to B6 resolved |
 | 4 | Activation, session lifecycle, log writing through the server | **Done**, in PR #6 |
 | 5 | Text files, then the notebook view | **Done**, in PR #48; notebooks need B1 and B2 before students use them |
-| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0 and 6.2 done |
-| 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1 and 7.8 done |
-| 8 | Terminal, git, peer witnessing, identity, enrollment | After Task 7 |
+| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0 and 6.2 done; 6.3 in review (#96); 6.4 server side in review (#97, #98); 6.1 waits on decision 18 |
+| 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2 and 7.8 done; 7.7 in review (#84, #86); 7.4's hash in #91 |
+| 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.5 done; 8.1 (#85) and 8.4's store (#90) in review |
 | 9 | Real tests in Data 100, 101 and 102; release; guides; local demo | After Task 8, with check 8 deployed |
-| 10 | Cell runs (`cell.execute`) with an output digest, shown in the analyzer | Decided; waits on monorepo approval (request 6) |
+| 10 | Cell runs (`cell.execute`) with an output digest, shown in the analyzer | Built in #93 and #94; waits on monorepo PR #51 |
 
 ### Outreach and setup
 
@@ -163,5 +198,6 @@ need the owner's answer, and 7 is not urgent.
   version, so it needs approval (9.2, #41).
 - More than one browser tab on the same notebook: each tab starts its own session until Task 7.
 - A real Otter export reaching Gradescope with `.provenance/` intact.
-- `watchdog` notification speed on DataHub's NFS home directories. Checked in Task 6.
+- `watchdog` notification speed on DataHub's NFS home directories. On Windows it is 55 to 80 ms
+  from a write to the browser (#97); Linux and NFS are not measured yet.
 - Heartbeats in hidden browser tabs, and whether they keep idle servers alive. Checked in Task 6.

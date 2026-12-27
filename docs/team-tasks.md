@@ -61,27 +61,27 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 5.1 | Route paths to sessions | S | — | — | — (done in #48) |
 | 5.2 | Connect notebook edits to the recorder | M | 5.1 | — | — (done in #48) |
 | 5.3 | Record plain text files | M | 5.1 | — | — (done in #48) |
-| 5.4 | Refuse to record while real-time collaboration is on (decision 6) | S | 5.2 | — | #51 |
+| 5.4 | Refuse to record while real-time collaboration is on (decision 6) | S | 5.2 | — | #51, done in #74 |
 | 5.5 | Record each code cell's language (decision 19) | S | 5.2 | Monorepo PR #52 (request 9); draft #95 | #55 |
 | 6.1 | Heartbeats that survive hidden tabs | M | — | **Several tabs (project lead)** | #22 |
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
-| 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24 |
-| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25 |
-| 6.5 | Check DataHub idle shutdown | S | — | — | #26 |
+| 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, in review as #96 |
+| 6.4 | External changes on disk | L | 5.2, 6.0 | Browser side: the project owner's decision on files open in a tab | #25; server side in review as #97 and #98 |
+| 6.5 | Check DataHub idle shutdown | S | — | DataHub server | #26; routes fixed in #73, the DataHub check is still open |
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
-| 7.2 | Signed checkpoints | M | 7.1 | — | #28 |
+| 7.2 | Signed checkpoints | M | 7.1 | — | #28, done in #78 |
 | 7.3 | Chain recovery after a reload | M | 7.1 | **Several tabs (project lead)** | #29 |
 | 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 (#48); the Python hash is in draft #91 | #30 |
 | 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | **Several tabs (project lead)** | #31 |
 | 7.6 | One session across browser tabs | M | — | **Several tabs (project lead)** | #32 |
-| 7.7 | Degraded mode and status item | M | — | — | #33 |
+| 7.7 | Degraded mode and status item | M | — | — | #33, in review as #84 and #86 |
 | 7.8 | Remove the seal-command stubs | S | — | — | #34, done in #68 |
-| 8.1 | Terminal commands | M | 5.1 | — | #35 |
+| 8.1 | Terminal commands | M | 5.1 | — | #35; `terminal.open` in review as #85 |
 | 8.2 | Git events | M | 5.1 | — | #36 |
 | 8.3 | Peer witnessing | M | 6.4 | — | #37 |
 | 8.4 | Identity and enrollment | L | 7.1 | Request 4 approved (#49); the store is in #90 | #38 |
-| 8.5 | Extension snapshot | S | — | — | #39 |
+| 8.5 | Extension snapshot | S | — | — | #39, done in #75 and #76 |
 | 9.1 | End-to-end test in real JupyterLab | M | 7.4 | Dependency approval (Galata) | #40 |
 | 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, checked 2026-11-18 (build note open) |
 | 9.3 | Otter to Gradescope to `provgate` run | M | 7.4 | Course contact | #42 |
@@ -117,8 +117,8 @@ Outreach that is not code is at the end.
 | 2.9 | `/architecture`: add the JupyterLab recorder to the ecosystem, roadmap and master diagrams (request 11; later, with the monorepo owner) | `tools/architecture/dot/`, `packages/analyzer/src/views/architecture/content/nodes/` | M | — | Owner agreement | #19 |
 | 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | **Approved:** monorepo PR #49 | #20 (closed) |
 | 2.11 | **`honeypot_similarity` heuristic and staff-only honeypot storage (v1)** | `analysis-core`, `analyzer` or `server` | L | — | Owner agreement (request 8) | #21 |
-| 2.12 | `cell.execute` event with an output digest, and run markers in the viewer | `packages/log-core`, `analyzer` | M | 2.2 | Request 6 | #56 |
-| 2.13 | Each code cell's language (shape A), and per-cell highlighting | `packages/log-core`, `analyzer` | S | 2.2 | Request 9 | #57 |
+| 2.12 | `cell.execute` event with an output digest, and run markers in the viewer | `packages/log-core`, `analyzer` | M | 2.2 | Request 6; in review as monorepo PR #51 | #56 |
+| 2.13 | Each code cell's language (shape A), and per-cell highlighting | `packages/log-core`, `analyzer` | S | 2.2 | Request 9; in review as monorepo PR #52 | #57 |
 | 2.14 | A shared package for the recorders' pure helpers | `packages/recorder` | M | — | Request 7; not urgent. The 8 paths are pinned by monorepo PR #56; the package is still open | #58 |
 | 2.15 | Check `extension_hash` path separators on Windows (possible bug, not confirmed) | `packages/recorder/src/commands/extension-hash.ts` | S | — | Request 10 | #59 |
 
@@ -362,6 +362,12 @@ signal without discussion.
 - Import `paste-classifier.ts` and `paste-payload.ts` from the submodule through
   `src/vscode-recorder/` (6.0, #52); never copy them. Port `paste-reconciler.ts`, which
   uses `vscode`, as JupyterLab glue.
+- **Status (2026-12-27):** built in #96, checked in JupyterLab 4.4.5. As in VS Code
+  (`classifyChange`), a paste under 30 characters is recorded as typing. A larger one is a
+  `paste`, or a `doc.change` with `source` `paste_confirmed` or `paste_likely` when it cannot
+  replay as one `paste` (more than one range, or too large to inline). The VS Code helpers use Node's `Buffer`, which JupyterLab does not
+  provide, so #96 adds a small shim (`src/shims/buffer.ts`); asking the monorepo to use
+  `TextEncoder` instead is a possible request, not yet sent.
 
 **6.4 External changes on disk.** Changes made outside the editor (a terminal, `!cmd`, `%load`)
 become `fs.external_change`.
@@ -377,6 +383,16 @@ become `fs.external_change`.
   what you compare against. For notebooks, compare views, so output-only changes emit nothing.
 - Conformance: `fixtures/external-change-content.json`. Measure notification speed on a Data 100
   server.
+- **Status (2026-12-27):** the server side is in review as #97 (the watcher) and #98 (the
+  `/provjup/watch` route and the event). Batches close 150 ms after their first notice, each
+  file gets one change per batch, and a moved git branch comes first. Measured on Windows:
+  55 to 80 ms from a write to the browser, once watchdog's observer timeout was lowered from 1 s
+  to 0.05 s. The browser side is not started.
+- **Open decision, for the project owner:** a file open in a JupyterLab tab is not reloaded when
+  it changes on disk; JupyterLab asks Revert or Overwrite at the next save. Record
+  `fs.external_change` when the watcher sees the change (as VS Code does, but the tab's next
+  edits are relative to the old text), or only when the tab takes the disk version? Files not
+  open in a tab are recorded when the watcher sees them either way. May need a monorepo request.
 - **`nbgitpuller` conditions (monorepo owner, request 13, 2026-12-03), with 8.2:** in each batch,
   emit the `git.event` before the file changes, recording the HEAD move (new sha and parents).
   Detect every `fs.external_change` from the merge within 2,000 ms of that `git.event`, measured
