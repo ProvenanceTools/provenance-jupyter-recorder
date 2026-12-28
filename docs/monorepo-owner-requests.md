@@ -36,7 +36,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 6 | `cell.execute` with an output digest | Format change | **Merge PR #51 after #52**; confirm `capped.inputs` is final | Recording cell runs (`provjup` #93, #94) |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
-| 14 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; review the event sequences and test bundles | External changes in `provjup` |
+| 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
+| 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; review the event sequences and test bundles | External changes in `provjup` |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
@@ -674,7 +675,20 @@ ref change in a batch reported first, so the git event lands before the file cha
 
 ---
 
-## 14. Files open in a tab that change on disk (6.4)
+## 14. `TextEncoder` in the shared helpers
+
+**The problem.** `paste-payload.ts` and `external-change-content.ts` measured text with Node's
+`Buffer.byteLength`, which JupyterLab's webpack does not provide, so `provjup` #96 carries a
+small `Buffer` shim (`src/shims/buffer.ts`).
+
+**Answered (2026-12-27): monorepo PR #57, stacked on #56.** Both files now use `TextEncoder` and
+give identical byte counts. The exports and imports of the eight pinned files are unchanged,
+and their lint rule now bans Node globals, so `Buffer` cannot come back. Once #57 merges,
+`provjup` drops the shim, its test and its `webpack.config.cjs` line.
+
+---
+
+## 15. Files open in a tab that change on disk (6.4)
 
 **The problem.** VS Code reloads a clean open file from disk at once. JupyterLab never does: the
 tab keeps the old text, and at the next save JupyterLab asks **Revert** (load the disk version) or

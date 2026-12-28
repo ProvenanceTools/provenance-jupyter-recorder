@@ -144,7 +144,7 @@ them are small and listed below.
 | — | Students install, enroll once, and create the Otter zip. Nothing else |
 | — | Contributor tracking is required |
 | — | Honeypot detection is declined (request 8): another extension already does it |
-| — | A file open in a tab that changes on disk is recorded when the tab takes the disk version (option B, request 14) |
+| — | A file open in a tab that changes on disk is recorded when the tab takes the disk version (option B, request 15) |
 | — | Every cell run auto-saves the notebook; every heartbeat is logged |
 | — | Record with maximum granularity: letter by letter, with no avoidable delay |
 | — | The VS Code recorder is the main reference |

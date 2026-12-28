@@ -354,8 +354,8 @@ signal without discussion.
   (`classifyChange`), a paste under 30 characters is recorded as typing. A larger one is a
   `paste`, or a `doc.change` with `source` `paste_confirmed` or `paste_likely` when it cannot
   replay as one `paste` (more than one range, or too large to inline). The VS Code helpers use Node's `Buffer`, which JupyterLab does not
-  provide, so #96 adds a small shim (`src/shims/buffer.ts`); asking the monorepo to use
-  `TextEncoder` instead is a possible request, not yet sent.
+  provide, so #96 adds a small shim (`src/shims/buffer.ts`). Monorepo #57 (request 14)
+  switches them to `TextEncoder`; once it merges, the shim is dropped.
 
 **6.4 External changes on disk.** Changes made outside the editor (a terminal, `!cmd`, `%load`)
 become `fs.external_change`.
@@ -379,7 +379,7 @@ become `fs.external_change`.
 - **Decided 2026-12-27 (option B, with the monorepo owner):** a file open in a JupyterLab tab is
   not reloaded when it changes on disk, so its change is recorded when the tab takes the disk
   version: Revert, Overwrite, or closing the tab without saving. The exact event sequences are in
-  request 14 of `monorepo-owner-requests.md`. Overwrite re-anchors the analyzer with a `doc.open`
+  request 15 of `monorepo-owner-requests.md`. Overwrite re-anchors the analyzer with a `doc.open`
   carrying the tab's text, so ship a test bundle for Revert and one for Overwrite that replay to
   their saved hashes through the real analyzer. Files not open in a tab are recorded as soon as
   the watcher sees them.

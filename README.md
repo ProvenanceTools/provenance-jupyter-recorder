@@ -152,7 +152,7 @@ x = np.arange(10)
 | Run a cell | `cell.execute` | When the run ends: status, the source's sha256 and a digest of each output, never output content. New event (request 6) |
 | Clear outputs | `cell.outputs_clear` | One per clear command. New event (request 6) |
 | Switch kernel language | `doc.language` | `doc.open` also carries the language. New event (request 9) |
-| File changed on disk | `fs.external_change` | The server reports which files changed; the frontend reads the bytes, computes the view and compares it with the expected content. For a file open in a tab, recorded when the tab takes the disk version (Revert, Overwrite or close); see request 14 |
+| File changed on disk | `fs.external_change` | The server reports which files changed; the frontend reads the bytes, computes the view and compares it with the expected content. For a file open in a tab, recorded when the tab takes the disk version (Revert, Overwrite or close); see request 15 |
 | Output-only change on disk | *nothing* | The view didn't change |
 
 Apart from the cell-run and language events (requests 6 and 9), there are **no new event
