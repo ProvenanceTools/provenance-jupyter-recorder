@@ -17,9 +17,9 @@ analyzer, validation checks and heuristics can read them.
 > extension finds verified assignment folders, starts a session for each, and writes a
 > hash-chained log with signed checkpoints. Typing in notebooks and text files is recorded one
 > keystroke at a time and replays exactly, along with saves, selections, window focus and the
-> installed extensions. In review (#80 to #98): pastes, cell runs, the notebook's language,
-> terminals opened, a status item and degraded mode, and the server side of external changes.
-> Still to come: heartbeats, the browser side of external changes, git, peer witnessing, chain
+> installed extensions. In review (#80 to #104): pastes, cell runs, the notebook's language,
+> terminals opened, a status item and degraded mode, and external changes on disk.
+> Still to come: heartbeats, git, peer witnessing, chain
 > recovery, the rolling seal and enrollment. Students need the analyzer changes first (monorepo
 > request 1). See [Open decisions](#open-decisions) and `docs/project-status.md`.
 

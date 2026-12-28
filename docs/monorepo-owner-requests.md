@@ -37,7 +37,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
 | 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
-| 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; review the event sequences and test bundles | External changes in `provjup` |
+| 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; sequences in #102 and #103, test bundles in #104 | External changes in `provjup` |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
@@ -735,6 +735,12 @@ the watcher sees them, as in VS Code.
 each replaying to its saved hashes through the real analyzer. They also check whether a mid-session
 `doc.open` passes every validation check, which the owner has not confirmed. If it does not, we
 will propose `doc.close` then `doc.open` instead, and ask again.
+
+**Shipped (2026-12-27), #104:** both bundles were recorded live. Through analysis-core at fork
+`597d793c`, checks 1 and 3 to 8 pass (check 2 is skipped: the dev course has no root key), and
+`reconstructFile` matches every saved hash, so a mid-session `doc.open` needs no `doc.close`.
+One point for the owner: check 7 doesn't use `new_content`, so after an `fs.external_change` it
+skips the following saves instead of checking them. VS Code bundles behave the same.
 
 ## Not requested
 

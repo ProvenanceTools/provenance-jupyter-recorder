@@ -67,7 +67,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
 | 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, in review as #96 |
-| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25; server side in review as #97 and #98; browser side decided (option B), not started |
+| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25; in review: server side #97 and #98, browser side #100 to #104 (option B) |
 | 6.5 | Check DataHub idle shutdown | S | — | DataHub server | #26; routes fixed in #73, the DataHub check is still open |
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28, done in #78 |
@@ -375,7 +375,8 @@ become `fs.external_change`.
   `/provjup/watch` route and the event). Batches close 150 ms after their first notice, each
   file gets one change per batch, and a moved git branch comes first. Measured on Windows:
   55 to 80 ms from a write to the browser, once watchdog's observer timeout was lowered from 1 s
-  to 0.05 s. The browser side is not started.
+  to 0.05 s. The browser side is in review as #100 (expected content), #101 (files not open in
+  a tab), #102 (Overwrite and closing without saving), #103 (Revert) and #104 (the test bundles).
 - **Decided 2026-12-27 (option B, with the monorepo owner):** a file open in a JupyterLab tab is
   not reloaded when it changes on disk, so its change is recorded when the tab takes the disk
   version: Revert, Overwrite, or closing the tab without saving. The exact event sequences are in

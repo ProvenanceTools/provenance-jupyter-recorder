@@ -14,9 +14,9 @@ verified assignment folders, starts a session for each, and writes a hash-chaine
 (Task 5); selections and window focus (6.2); `.slog.meta` (7.1); signed checkpoints (7.2); the
 refusal to record during real-time collaboration (5.4); and the installed-extensions snapshot (8.5).
 
-In review, as 18 open pull requests (#80 to #98): pastes (6.3), cell runs (Task 10), the notebook's
+In review, as 23 open pull requests (#80 to #104, besides this page's #99): pastes (6.3), cell runs (Task 10), the notebook's
 language (5.5), terminals opened (8.1), the status item and degraded mode (7.7), the identity store
-(8.4), `extension_hash` (7.4), the server side of external changes (6.4), the JupyterLab 4.4.5 build
+(8.4), `extension_hash` (7.4), external changes on disk (6.4), the JupyterLab 4.4.5 build
 (9.2) and the Otter zip check (9.5). On 2026-12-27 all 18 were merged together locally and
 checked: every test, typecheck, lint and the production build pass, and in real JupyterLab 4.4.5 the
 merged build records a cell run, a paste and the notebook's language, and its log replays to the
@@ -30,7 +30,7 @@ saved notebook.
 | Notebook text view and deltas | Implemented and tested; keystroke p99 0.3 to 0.4 ms in real JupyterLab on a 2 MB notebook (`scripts/browser-keystroke-check.mjs`), 0.13 to 0.17 ms in `npm run bench` |
 | Tests | With all open PRs merged: 338 TypeScript and 129 Python passing (3 POSIX-only tests skip on Windows), 40 to-do stubs; conformance vectors match their exports |
 | Activation and session logs | Working in real JupyterLab (Task 4); `.slog.meta` written atomically (7.1) |
-| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2). Pastes in review (#96); heartbeats wait on decision 18; external changes: server side in review (#97, #98), browser side waits on a decision |
+| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2). Pastes in review (#96); heartbeats wait on decision 18; external changes in review (#97, #98, #100 to #104) |
 | VS Code helpers | Imported from the submodule through `src/vscode-recorder/` (6.0) |
 
 ## Progress
@@ -69,6 +69,7 @@ them are small and listed below.
 | #95 | The notebook's language (5.5) | Monorepo PR #52 |
 | #96 | Paste detection (6.3) | — |
 | #97 → #98 | Server-side disk watcher and its event stream (6.4, part) | — |
+| #100 → #101 → #102 → #103 → #104 | Browser side of 6.4: expected content, closed-file changes, Overwrite and close, Revert, then the Revert and Overwrite test bundles | #101 needs #96 or monorepo PR #57 |
 
 **Conflicts when they merge** (checked 2026-12-27; each takes both sides):
 
@@ -96,7 +97,7 @@ them are small and listed below.
 | 3 | Real build | **Done**, in PRs #2 to #5; blockers B4 to B6 resolved |
 | 4 | Activation, session lifecycle, log writing through the server | **Done**, in PR #6 |
 | 5 | Text files, then the notebook view | **Done**, in PR #48; notebooks need B1 and B2 before students use them |
-| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0 and 6.2 done; 6.3 in review (#96); 6.4 server side in review (#97, #98); 6.1 waits on decision 18 |
+| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0 and 6.2 done; 6.3 in review (#96); 6.4 in review (#97, #98, #100 to #104); 6.1 waits on decision 18 |
 | 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2 and 7.8 done; 7.7 in review (#84, #86); 7.4's hash in #91 |
 | 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.5 done; 8.1 (#85) and 8.4's store (#90) in review |
 | 9 | Real tests in Data 100, 101 and 102; release; guides; local demo | After Task 8, with check 8 deployed |
