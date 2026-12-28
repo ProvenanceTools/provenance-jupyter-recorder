@@ -39,7 +39,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 14 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; review the event sequences and test bundles | External changes in `provjup` |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
-| 11 | `provjup` on `/architecture` | Docs | **Answered:** `provjup` sends the PR | An up-to-date map |
+| 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
 
 ### Questions that need your answer
 
@@ -530,7 +530,7 @@ change.
 **Question for you:** do you want this from us, as a pull request, or will you make it yourself?
 Issue #19.
 
-**Answered (2026-12-27): `provjup` sends it,** as a PR against `main`. The owner's notes for
+**Answered (2026-12-27): `provjup` sends it,** as a PR against `main`: sent as monorepo PR #58 (2026-12-27). The owner's notes for
 passing review:
 
 - Diagram sources are in `tools/architecture/dot/`; node details in
