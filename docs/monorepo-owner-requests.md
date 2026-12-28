@@ -38,6 +38,10 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
 | 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
 | 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; sequences in #102 and #103, test bundles in #104 | External changes in `provjup` |
+| 17 | Otter's zip read by a direct upload | Analyzer question | **Which path reads an Otter zip?** | The Gradescope and `provgate` run (9.3) |
+| 16 | Check 7 after an `fs.external_change` | Analyzer | Agree or decline; small fix | Saves after an outside change actually checked |
+| 18 | `machine_id` can be confirmed from a bundle | Privacy question | Keep as is, or change it | — |
+| 19 | `build_diagrams.py` on Windows | Tooling | None, or a small fix | Regenerating diagrams on Windows |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
@@ -58,6 +62,9 @@ has already decided, what we need from you, and what it unblocks. Everything has
 7. **Request 11:** do you want the `/architecture` update from us as a pull request? **Yes.**
 8. **Request 13:** is classifying `nbgitpuller` deliveries in the analyzer the right place for it? **No: see
    request 13 for the recorder conditions.**
+9. **Request 17:** when a student submits through Otter and Gradescope, which analyzer path reads
+   the zip: the git path's `selectBundleEntries`, or `loadBundle` directly?
+10. **Request 16:** should check 7 seed its replay from `new_content`?
 
 ---
 
@@ -741,6 +748,64 @@ will propose `doc.close` then `doc.open` instead, and ask again.
 `reconstructFile` matches every saved hash, so a mid-session `doc.open` needs no `doc.close`.
 One point for the owner: check 7 doesn't use `new_content`, so after an `fs.external_change` it
 skips the following saves instead of checking them. VS Code bundles behave the same.
+
+## 16. Check 7 does not check saves after an `fs.external_change`
+
+Found while running `provjup` #104's bundles through analysis-core at fork `597d793c`
+(2026-12-27). Not specific to `provjup`: VS Code bundles behave the same way.
+
+**What happens** in `verify-doc-save-hashes.ts`:
+- An `fs.external_change` sets the file indeterminate and `externalChangeSinceSave`, and ignores
+  the payload's `new_content`.
+- The next `doc.save` hits the `externalChangeSinceSave` branch and is not compared.
+- A later `doc.open` with `content` re-seeds the text but does not clear `externalChangeSinceSave`.
+
+So in #104's Overwrite bundle (`fs.external_change, doc.open, doc.save, doc.change, doc.save`),
+neither save is checked, and check 7 still passes, reporting "1 save(s) could not be
+reconstructed". `reconstructFile` does use `new_content` and `doc.open`, and it matches all of
+those saves, so the data is there.
+
+**Proposal:** when `new_content` is present, seed the replay from it and keep checking, as
+`reconstructFile` does. Clear `externalChangeSinceSave` when a `doc.open` re-seeds. This is
+analyzer-only, with no format change. It makes check 7 stricter, so bundles that pass today could
+fail, which is a reason to decide it rather than just merge it.
+
+---
+
+## 17. Which path reads an Otter zip?
+
+Decision 4 puts `.provenance/` inside Otter's zip. analysis-core's `loadBundle` (`unzip.ts`) only
+recognizes the seal and logs at the zip's top level (`SLOG_RE` is anchored, and
+`parseRollingManifestFilename` sees the full name). Uploading Otter's zip as it is therefore fails
+with `missing_manifest`. The git path's `selectBundleEntries` strips `.provenance/` and
+whitelists by the seal, and it accepts the same folder: #104's bundles were built that way.
+
+**Question:** for the Otter → Gradescope → `provgate` run (`provjup` task 9.3), which path does
+the zip go through? If it is `loadBundle`, either `provgate` runs `selectBundleEntries` first, or
+the loader learns the nested layout. Nothing changes in `provjup` either way.
+
+---
+
+## 18. `machine_id` can be confirmed from a bundle
+
+Both recorders set `machine_id = sha256(hostname + ':' + username + ':' + sessionId)`, and the
+session id is in the same log. Anyone holding a bundle can therefore test guesses for the
+hostname and user name. Those are often guessable (a student's login, `jovyan` on DataHub). This
+is a question, not a request: is that acceptable, or should the hash use a secret salt, such as
+one derived from the student key? Changing it would be a format change. `provjup` #104 avoided
+the issue in its fixtures by stubbing the host facts.
+
+---
+
+## 19. `build_diagrams.py` on Windows
+
+Found while regenerating diagrams for monorepo PR #58:
+- The script crashes decoding subprocess output unless it runs with `PYTHONUTF8=1`.
+- Windows has no Helvetica, so every regenerated SVG shifts. Only the changed diagrams can be kept.
+
+Optional to fix; noted in #58.
+
+---
 
 ## Not requested
 
