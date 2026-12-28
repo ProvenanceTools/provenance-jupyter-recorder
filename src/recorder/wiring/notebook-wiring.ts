@@ -16,9 +16,12 @@
  *
  * `expected`, when given, is told the view each notebook opens and closes with, so a change on
  * disk after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
+ *
+ * A change on disk while the notebook is open is held, and recorded when the tab takes the disk
+ * version: at an Overwrite save, or when the tab closes (Task 6.4, `watch/save-time-checker.ts`).
  */
 
-import { sha256Hex, type DocChangeDelta } from '../../core/index';
+import { sha256Hex, type DocChangeDelta, type DocOpenPayload } from '../../core/index';
 import {
   cellListDeltas,
   applySourceOps,
@@ -31,7 +34,9 @@ import { viewOfSavedNotebook } from '../../notebook/view-save';
 import { docOpenPayload } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
+import { recordDiskAfterClose, TabDiskState } from '../watch/external-change-coordinator';
 import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
+import { recordSave } from '../watch/save-time-checker';
 
 export { MAX_INLINE_BYTES } from '../events/doc-events';
 
@@ -40,6 +45,8 @@ export type OpenResult = { ok: true } | { ok: false; reason: ViewProblem | 'alre
 interface OpenNotebook {
   cells: CellSource[];
   map: OffsetMap;
+  /** The notebook's disk version, as the tab last saw it, and any change it has not taken. */
+  disk: TabDiskState;
 }
 
 export class NotebookWiring {
@@ -61,11 +68,14 @@ export class NotebookWiring {
     if (problem !== null) return { ok: false, reason: problem };
 
     const copy = cells.map((cell) => ({ ...cell }));
-    this.open.set(path, { cells: copy, map: new OffsetMap(copy) });
-
     const view = textView(copy);
+    this.open.set(path, {
+      cells: copy,
+      map: new OffsetMap(copy),
+      disk: new TabDiskState(sha256Hex(view)),
+    });
     rememberContent(this.expected, path, view);
-    this.host.emit('doc.open', docOpenPayload(path, view));
+    this.host.emit('doc.open', this.openPayload(path, view));
     return { ok: true };
   }
 
@@ -140,16 +150,32 @@ export class NotebookWiring {
     const notebook = this.open.get(path);
     if (notebook === undefined) return;
     const saved = savedText === null ? null : viewOfSavedNotebook(savedText);
-    const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(textView(notebook.cells));
-    this.host.emit('doc.save', { path, sha256 });
+    const view = textView(notebook.cells);
+    const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(view);
+    recordSave(this.host, path, view, sha256, notebook.disk, () => this.openPayload(path, view));
+  }
+
+  /**
+   * The watcher found the notebook changed on disk while open. `view` is the view of the disk
+   * version, or `null` if the file was deleted.
+   */
+  diskChanged(path: string, view: string | null): void {
+    this.open.get(path)?.disk.saw({ content: view });
   }
 
   closed(path: string): void {
     const notebook = this.open.get(path);
     if (notebook === undefined) return;
     this.open.delete(path);
-    rememberContent(this.expected, path, textView(notebook.cells));
+    const view = textView(notebook.cells);
+    rememberContent(this.expected, path, view);
     this.host.emit('doc.close', { path });
+    recordDiskAfterClose(this.host, this.expected, path, view, notebook.disk);
+  }
+
+  /** The notebook's doc.open: at open, and to re-anchor the analyzer after an Overwrite. */
+  private openPayload(path: string, view: string): DocOpenPayload {
+    return docOpenPayload(path, view);
   }
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {

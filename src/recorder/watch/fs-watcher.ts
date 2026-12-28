@@ -1,5 +1,5 @@
 /**
- * Changes on disk to files that are not open in a tab, to fs.external_change.
+ * Changes on disk to reviewed files, to fs.external_change, or to the tab that has them open.
  *
  * Ported from VS Code's `wiring/fs-watcher.ts` (PRD §4.5). The browser cannot watch a disk, so
  * the server does (`provjup/watch/`, `POST /provjup/watch`): it reports which paths changed, in
@@ -18,10 +18,12 @@
  * has no recordable view is not reported, and `onProblem` says why.
  *
  * Differences JupyterLab forces:
- * - A file open in a tab is skipped here. JupyterLab never reloads a tab from disk, so its
- *   change is recorded when the tab takes the disk version (Task 6.4, option B), elsewhere.
+ * - A change to a file open in a tab is handed to the tab's wiring, which holds it: JupyterLab
+ *   never reloads a tab from disk, so the change is recorded when the tab takes the disk version
+ *   (Task 6.4, option B; `external-change-coordinator.ts`).
  * - There is no tolerance window after the editor's own writes. VS Code needs one because its
- *   watcher also sees the files it is editing; this one only acts on files that are not open.
+ *   watcher also sees the files it is editing; here the tab drops the echo of its own save,
+ *   because that matches the disk version it knows.
  * - Git notices (`kind: 'git'`) are left for the git wiring (Task 8.2), and no explanation tag
  *   is set yet.
  *
@@ -88,6 +90,8 @@ export interface WatchedSession {
   readonly expected: ExpectedContentRegistry;
   /** True while the assignment-relative path is open in a tab. */
   isOpen(path: string): boolean;
+  /** Hands a change to an open file to its tab: the recorded content, or `null` if deleted. */
+  diskChangedWhileOpen(path: string, content: string | null): void;
 }
 
 export interface FsWatcherDeps {
@@ -182,18 +186,23 @@ export function connectFsWatcher(deps: FsWatcherDeps): Disposable {
     path: string,
     change: DiskChange,
   ): Promise<void> => {
-    if (resolvePathRole(path, session.scope) !== 'reviewed' || session.isOpen(path)) return;
+    if (resolvePathRole(path, session.scope) !== 'reviewed') return;
     let content: string | null = null;
     if (change.op !== 'delete') {
       const text = await deps.readText(change.path);
       // Gone again before it could be read: its delete is in a later batch.
-      if (text === null || disposed || session.isOpen(path)) return;
+      if (text === null || disposed) return;
       const recorded = recordedContent(path, text);
       if (!recorded.ok) {
         deps.onProblem?.(`a change to ${change.path} was not recorded: ${recorded.reason}`);
         return;
       }
       content = recorded.content;
+    }
+    // Open in a tab: held until the tab takes the disk version (Task 6.4).
+    if (session.isOpen(path)) {
+      session.diskChangedWhileOpen(path, content);
+      return;
     }
     const payload = externalChange(session.expected, path, change.op, content);
     if (payload !== null) session.host.emit('fs.external_change', payload);
