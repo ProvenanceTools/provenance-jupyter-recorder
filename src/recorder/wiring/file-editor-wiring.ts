@@ -10,7 +10,8 @@
  * after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
  *
  * A change on disk while the file is open is held, and recorded when the tab takes the disk
- * version: at an Overwrite save, or when the tab closes (Task 6.4, `watch/save-time-checker.ts`).
+ * version: when the tab reverts, at an Overwrite save, or when the tab closes (Task 6.4,
+ * `watch/reload-checker.ts` and `watch/save-time-checker.ts`).
  */
 
 import { sha256Hex, type DocChangeDelta } from '../../core/index';
@@ -18,8 +19,13 @@ import { applySourceOps, type SourceOp } from '../../notebook/cell-delta';
 import { docOpenPayload, textEditDeltas } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
-import { recordDiskAfterClose, TabDiskState } from '../watch/external-change-coordinator';
+import {
+  recordDiskAfterClose,
+  tabToDiskChange,
+  TabDiskState,
+} from '../watch/external-change-coordinator';
 import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
+import { replacesAllText } from '../watch/reload-checker';
 import { recordSave } from '../watch/save-time-checker';
 
 export class FileWiring {
@@ -80,6 +86,21 @@ export class FileWiring {
     if (file === undefined) return;
     const hash = sha256Hex(savedText ?? file.text);
     recordSave(this.host, path, file.text, hash, file.disk, () => docOpenPayload(path, file.text));
+  }
+
+  /**
+   * A change while the tab reverts. If it replaces the whole text, it is the disk version
+   * arriving: recorded as one fs.external_change from the tab's text, and `true` is returned.
+   * Otherwise it is the student's edit, and the caller records it with `sourceChanged`.
+   */
+  reverted(path: string, ops: readonly SourceOp[] | null, currentText: string): boolean {
+    const file = this.open.get(path);
+    if (file === undefined || !replacesAllText(file.text.length, ops)) return false;
+    const change = tabToDiskChange(path, file.text, { content: currentText });
+    file.text = currentText;
+    file.disk.settled(sha256Hex(currentText));
+    if (change !== null) this.host.emit('fs.external_change', change);
+    return true;
   }
 
   /** The watcher found the file changed on disk while open: `text`, or `null` if deleted. */
