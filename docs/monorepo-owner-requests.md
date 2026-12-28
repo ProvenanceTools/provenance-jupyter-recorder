@@ -34,14 +34,14 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
 | 9 | Each code cell's language | Format change | **Merge PR #52 first** | Highlighting non-Python cells (`provjup` #95) |
 | 6 | `cell.execute` with an output digest | Format change | **Merge PR #51 after #52**; confirm `capped.inputs` is final | Recording cell runs (`provjup` #93, #94) |
-| 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
+| 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | **Approved by the project owner** (2026-12-27); exact list after a spike | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
 | 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
 | 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; sequences in #102 and #103, test bundles in #104 | External changes in `provjup` |
-| 17 | Otter's zip read by a direct upload | Analyzer question | **Which path reads an Otter zip?** | The Gradescope and `provgate` run (9.3) |
-| 16 | Check 7 after an `fs.external_change` | Analyzer | Agree or decline; small fix | Saves after an outside change actually checked |
-| 18 | `machine_id` can be confirmed from a bundle | Privacy question | Keep as is, or change it | — |
-| 19 | `build_diagrams.py` on Windows | Tooling | None, or a small fix | Regenerating diagrams on Windows |
+| 17 | Otter's zip read by a direct upload | Analyzer question | **Answered:** every upload route reads `.provenance/`; two checks for us | The Gradescope and `provgate` run (9.3) |
+| 16 | Check 7 after an `fs.external_change` | Analyzer | **Confirmed;** we send the fix (D1-safe, hash-checked) | Saves after an outside change actually checked |
+| 18 | `machine_id` can be confirmed from a bundle | Privacy question | **Answered:** stays as is (a format change); keep computing it the same way | — |
+| 19 | `build_diagrams.py` on Windows | Tooling | **Fixed:** monorepo PR #62 | Regenerating diagrams on Windows |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
@@ -317,6 +317,11 @@ Markdown, plus run markers from `cell.execute` (request 6), with code highlighte
 recorded language (request 9) and Python as the fallback.
 
 **Approval needed:** the new analyzer dependencies and their bundle size. Issue #17.
+
+**Approved by the project owner (2026-12-27):** the JupyterLab notebook, cells, CodeMirror,
+rendermime and Markdown-parser packages, Lumino and the JupyterLab theme CSS, with what they pull
+in, all as published npm packages. A spike still settles the exact list: whether `cells` plus
+`codemirror` is enough without the full `notebook` package, which 4.x version, and the bundle size.
 
 ## 6. A `cell.execute` event for cell runs
 
@@ -770,6 +775,16 @@ those saves, so the data is there.
 analyzer-only, with no format change. It makes check 7 stricter, so bundles that pass today could
 fail, which is a reason to decide it rather than just merge it.
 
+**Confirmed by the owner (2026-12-27).** It is worse than described: the first save after the
+change isn't even counted in the "could not be checked" note. **Our task:** send the fix as a PR
+against `main`. It must:
+- skip the events `reconstructFile` skips (its D1 rules). Older recorders sometimes log the
+  student's own save as an external change, with `new_content` read before the latest keystroke,
+  and reseeding from that would fail an honest save;
+- reseed only when `sha256(new_content) === new_hash`.
+
+Newly checked saves can fail check 7 on existing submissions when they are recomputed.
+
 ---
 
 ## 17. Which path reads an Otter zip?
@@ -784,6 +799,20 @@ whitelists by the seal, and it accepts the same folder: #104's bundles were buil
 the zip go through? If it is `loadBundle`, either `provgate` runs `selectBundleEntries` first, or
 the loader learns the nested layout. Nothing changes in `provjup` either way.
 
+**Answered (2026-12-27): no change needed.** A `.provenance/` zip works on every upload route:
+- **`…/ingest:gradescope`:** Gradescope unzips each submission into `submission_<id>/`, and
+  `stream-export.ts` passes it to `select-entries.ts`, which strips `.provenance/`.
+- **`…/ingest` (direct upload):** since 2026-08, `services/ingest/repo-zip.ts` treats a zip with
+  `.provenance/` entries as one bundle at the root.
+- **`/local`:** `discoverRepoScopes`, the same code.
+
+Only code calling `unzipBundle` directly needs the flat layout; use
+`discoverRepoScopes`/`selectBundleEntries` first. **Our tasks:**
+- Otter's `.provenance/` must contain a manifest (classic or rolling), or the scope is
+  `no_seal` and isn't ingested. This needs the rolling seal (7.4).
+- The assignment's submission type must not be `bundle_zip`; the default accepts it. This goes
+  in the staff guide (9.6).
+
 ---
 
 ## 18. `machine_id` can be confirmed from a bundle
@@ -795,6 +824,11 @@ is a question, not a request: is that acceptable, or should the hash use a secre
 one derived from the student key? Changing it would be a format change. `provjup` #104 avoided
 the issue in its fixtures by stubbing the host facts.
 
+**Answered (2026-12-27): it stays as it is.** It matters mainly for anonymised research datasets.
+Nothing reads the field; the analyzer ignores it on purpose. Changing it would mean a version bump
+in all three recorders. **Our task:** keep computing it the same way, so the recorders stay
+compatible.
+
 ---
 
 ## 19. `build_diagrams.py` on Windows
@@ -805,7 +839,31 @@ Found while regenerating diagrams for monorepo PR #58:
 
 Optional to fix; noted in #58.
 
+**Fixed in monorepo PR #62:** UTF-8 is explicit for reading and writing, and the output is LF.
+Until it merges, use `PYTHONUTF8=1` and expect CRLF files; after it, the script needs Python
+3.10+. Graphviz on Windows still lays out differently, so commit only the diagrams you changed.
+
 ---
+
+## Owner's changes that affect `provjup` (2026-12-27)
+
+All are open PRs against monorepo `main`.
+
+- **#56 + #57, the eight pinned helper files:** a contract test fixes their exports and imports;
+  ESLint bans Node imports and, with #57, Node globals. #57 counts bytes with `TextEncoder`.
+  **Our task:** after the merge, move the submodule pin and drop #96's `Buffer` shim. Never add
+  Node APIs to those files.
+- **#46 and #47:** the string line break in `content/nodes/analysis.ts` is fixed on both branches
+  (our fix, cherry-picked). **Our task:** pull both, and drop our duplicate commit when the fork's
+  integration branch is next rebuilt.
+- **#59, `npm run check:syntax` and a pre-push hook:** PRs from forks get no CI there, which is how
+  the #46 bug slipped through. **Our task:** after the merge, run
+  `git config core.hooksPath .githooks` once in each monorepo clone, or run
+  `npm run check:syntax` before pushing.
+- **#60:** the staff commands (`keygen:course`, `mint:*`, `sign:manifest`) now work on Windows.
+  No action.
+- **#61:** the VS Code recorder waits for its git processes at session end. It changes that
+  recorder's bundle, so its next release needs `npm run update-hashes`. No action for `provjup`.
 
 ## Not requested
 
