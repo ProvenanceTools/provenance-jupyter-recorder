@@ -1,0 +1,64 @@
+# Runs the repo's gates (docs/team-tasks.md, "Rules") on every pull request and on pushes to the
+# default branch.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [scaffold/initial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (typecheck, lint, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # The labextension build needs JupyterLab; take the version from pyproject.toml's
+      # build requirements so CI builds with what releases build with.
+      - name: Install the build requirements
+        run: |
+          python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['build-system']['requires']))" > build-requirements.txt
+          python -m pip install -r build-requirements.txt
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:prod
+
+  server:
+    name: Server (pytest, ruff, mypy) on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the runtime and dev dependencies
+        run: |
+          python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb')); print('\n'.join(p['project']['dependencies'] + p['dependency-groups']['dev']))" > requirements.txt
+          python -m pip install -r requirements.txt
+      - run: python -m pytest
+        env:
+          PYTHONPATH: .
+      - run: python -m ruff check provjup tests/server
+      - run: python -m mypy
