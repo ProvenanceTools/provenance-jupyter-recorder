@@ -79,6 +79,10 @@ them are small and listed below.
   to the same places (keep `runs: []` and `language` in the open-notebook record). The submodule
   needs a monorepo commit with both #51 and #52, which exists only once both merge there (#52
   first, as agreed with the owner). Until then, the fork's `provjup/integration` branch has both.
+  That branch (`597d793c`, all 13 open monorepo PRs on `main`) builds and typechecks; log-core,
+  shared and analysis-core pass in full, and the recorder, analyzer and tools failures left also
+  fail on `main` on Windows (checked 2026-12-27). #46 and #47 now carry the check 8 escape fix
+  themselves, so each compiles on its own.
 - `recording-session.ts`: #96 routes document events through the paste correlator, and #94 passes
   `runs` to `NotebookWiring`; the merged line is `new NotebookWiring({ emit: emitDocument }, runs)`.
 - `provjup/api/routes.py`: #85 and #98 each add a route.
