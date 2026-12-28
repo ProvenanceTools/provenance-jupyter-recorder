@@ -32,13 +32,14 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 4 | Home-directory secret rule | Security policy | **Approved** (PR #49) | Enrollment |
 | 13 | `nbgitpuller` updates explained like git | Analyzer | **Answered:** no analyzer change; recorder half approved with conditions | No false flags on assignment updates |
 | 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
-| 6 | `cell.execute` with an output digest | Format change | **Merge PR #51** | Recording cell runs (`provjup` #93, #94) |
-| 9 | Each code cell's language | Format change | **Merge PR #52** | Highlighting non-Python cells (`provjup` #95) |
+| 9 | Each code cell's language | Format change | **Merge PR #52 first** | Highlighting non-Python cells (`provjup` #95) |
+| 6 | `cell.execute` with an output digest | Format change | **Merge PR #51 after #52**; confirm `capped.inputs` is final | Recording cell runs (`provjup` #93, #94) |
 | 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
-| 8 | Honeypot detection | Heuristic | Approve | Honeypots in v1 |
-| 10 | Possible Windows bug in VS Code's `extension_hash` | Question | Two answers | Nothing in `provjup`; affects VS Code students |
-| 11 | `provjup` on `/architecture` | Docs | Us or you? | An up-to-date map |
+| 14 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; review the event sequences and test bundles | External changes in `provjup` |
+| 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
+| 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
+| 11 | `provjup` on `/architecture` | Docs | **Answered:** `provjup` sends the PR | An up-to-date map |
 
 ### Questions that need your answer
 
@@ -51,8 +52,9 @@ has already decided, what we need from you, and what it unblocks. Everything has
 5. **Request 9:** what field and event names for the cell language? **Answered by PR #52:**
    `doc.open.language` and `doc.language`.
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
-   hash use `/` on every platform? Is `localeCompare` acceptable for VS Code?
-7. **Request 11:** do you want the `/architecture` update from us as a pull request?
+   hash use `/` on every platform? Is `localeCompare` acceptable for VS Code? **No subfolders:
+   no bug, and the code stays as it is.**
+7. **Request 11:** do you want the `/architecture` update from us as a pull request? **Yes.**
 8. **Request 13:** is classifying `nbgitpuller` deliveries in the analyzer the right place for it? **No: see
    request 13 for the recorder conditions.**
 
@@ -417,6 +419,10 @@ manifest or the bundle.
 
 **Approval needed:** the heuristic and the staff-only storage. Issue #21.
 
+**Declined (2026-12-27)** by the project leaders, because another extension already does honeypot
+detection. Nothing about honeypots is built in `provjup` or the monorepo, and the `/architecture`
+page does not mention them.
+
 ## 9. Each code cell's language in the log
 
 **Decided by the project owner (2026-11-13, decision 19):** the log records the language of each
@@ -476,6 +482,10 @@ leftover `tsc` output (`dist/activation/`, `dist/commands/` and others) could be
 
 Issue #59.
 
+**Answered (2026-12-27): no bug.** A packaged VSIX's `dist/` holds only `extension.js` and
+`extension.js.map`, because the bundle step deletes `dist/` before building, so the hash has no
+paths with separators to disagree on. The code stays as it is.
+
 ## 11. Put `provjup` on the `/architecture` page
 
 **Why:** the monorepo's `CLAUDE.md` requires `/architecture` to be updated whenever a recorder's
@@ -519,6 +529,23 @@ change.
 
 **Question for you:** do you want this from us, as a pull request, or will you make it yourself?
 Issue #19.
+
+**Answered (2026-12-27): `provjup` sends it,** as a PR against `main`. The owner's notes for
+passing review:
+
+- Diagram sources are in `tools/architecture/dot/`; node details in
+  `packages/analyzer/src/views/architecture/content/nodes/<diagram>.ts`, keyed by the bare dot
+  node name; plate titles, captions and bands in `layout.ts`. `content/nodes.ts` is generated:
+  never edit it by hand.
+- Regenerate the SVGs with `python3 tools/architecture/build_diagrams.py` (needs Graphviz) and
+  commit them with the `.dot` changes. Run the analyzer suite: `nodes.coverage.test.ts` fails on a
+  node without a detail, or a detail left for a removed node.
+- Show only what has shipped as current. Terminals, the status item and degraded mode are "in
+  review" until they merge; paste, external-change and git signals stay planned (6.3, 6.4, 8.2).
+- No honeypots anywhere (request 8 was declined). Describe the shared helpers as the eight files
+  pinned in #56 (`shared-helpers.contract.test.ts`), not a `recorder-core` package.
+- After it lands, the monorepo's rule applies to `provjup` too: any change to the JupyterLab
+  recorder's activation, signal capture or failure handling updates the page in the same PR.
 
 ## 12. Recognize JupyterLab AI extensions
 
@@ -646,6 +673,54 @@ ref change in a batch reported first, so the git event lands before the file cha
 **Approval needed:** the approach. Issue #16.
 
 ---
+
+## 14. Files open in a tab that change on disk (6.4)
+
+**The problem.** VS Code reloads a clean open file from disk at once. JupyterLab never does: the
+tab keeps the old text, and at the next save JupyterLab asks **Revert** (load the disk version) or
+**Overwrite** (keep the tab's). Until then the tab and the disk differ, and the student's
+keystrokes are positions in the tab's text.
+
+**Answered (2026-12-27): option B.** Record the change when the tab takes the disk version, not
+when the watcher sees it. Option A (record at once, with a separate disk copy and tab copy in the
+analyzer) needs a format change and touches `reconstructFile`, `reconstruct-segments`, check 7,
+`findEditDerivedExternalChanges`, check 8's last-known state and the replay UI. If it is done, it
+should be one change for both recorders, because VS Code has the same gap for dirty open files.
+The owner asked `provjup` for the exact event sequence for each path, and a test bundle for each
+that replays to the saved hashes.
+
+**Proposed sequences.** Here `X` is the tab's text (which the log already describes), `Y` is the
+file on disk, and `h()` is sha256 of the text, or of its `ipynb-source-v1` view for a notebook.
+Files that are **not open in a tab** are unaffected: they get one `fs.external_change` as soon as
+the watcher sees them, as in VS Code.
+
+1. **Revert.** One `fs.external_change { operation: 'modify', old_hash: h(X), new_hash: h(Y),
+   new_content: Y }`, emitted when the student chooses Revert. The tab's model then switches to
+   `Y`; that replacement is not recorded again as a `doc.change`. The analyzer's copy and the tab
+   are both `Y`.
+2. **Overwrite.** Three events, in this order, when the student chooses Overwrite:
+   1. `fs.external_change { old_hash: h(X), new_hash: h(Y), new_content: Y }`, so the log shows
+      what was on disk. The analyzer's copy becomes `Y`.
+   2. `doc.open { sha256: h(X), line_count, content: X }` (with `view` for a notebook) to
+      re-anchor the analyzer on the tab's text. No `doc.close` comes first: the student did not
+      close anything.
+   3. `doc.save { sha256: h(X) }`, the save itself, which matches the re-anchored copy.
+3. **Closed without saving.** `doc.close` when the tab closes. The file is then no longer open,
+   so the ordinary path applies: one `fs.external_change` from `h(X)` to `h(Y)`.
+
+**Limits we know of:**
+
+- The time logged is when the student chose, not when the disk changed. The `fs.external_change`
+  has no field for the earlier time; adding one would be a format change.
+- If the disk changes several times before the student chooses, only the last version is
+  recorded.
+- A re-anchoring `doc.open` carries `content` only up to `MAX_INLINE_BYTES`, as every `doc.open`
+  does. Past that, reconstruction of that file is already unavailable from its first `doc.open`.
+
+**What we will ship with the browser side of 6.4:** a test bundle for Revert and one for Overwrite,
+each replaying to its saved hashes through the real analyzer. They also check whether a mid-session
+`doc.open` passes every validation check, which the owner has not confirmed. If it does not, we
+will propose `doc.close` then `doc.open` instead, and ask again.
 
 ## Not requested
 

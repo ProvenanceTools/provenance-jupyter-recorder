@@ -77,7 +77,8 @@ them are small and listed below.
   and fixture notes.
 - #95 against #93 and #94: `notebook-wiring.ts`, `jupyter-documents.ts` and their tests both add
   to the same places (keep `runs: []` and `language` in the open-notebook record). The submodule
-  needs a monorepo commit with both #51 and #52, which exists only once both merge there.
+  needs a monorepo commit with both #51 and #52, which exists only once both merge there (#52
+  first, as agreed with the owner). Until then, the fork's `provjup/integration` branch has both.
 - `recording-session.ts`: #96 routes document events through the paste correlator, and #94 passes
   `runs` to `NotebookWiring`; the merged line is `new NotebookWiring({ emit: emitDocument }, runs)`.
 - `provjup/api/routes.py`: #85 and #98 each add a route.
@@ -133,7 +134,6 @@ them are small and listed below.
 | 12 | Data 100 is the first pilot |
 | 13 | Vitest, ESLint and Prettier |
 | 14 | `watchdog` for file watching, with a slow polling safety net |
-| 9 | Honeypots in v1 (2.11, #21): hidden AI-aimed instructions that ask for a marker; flagged when the marker appears in text the student added, ignoring whitespace; a flag, never a finding |
 | 19 | The log records each code cell's language: the notebook's language on open plus an event when it changes, with cell magics read from the source (task 5.5, #55); waits on monorepo request 9 |
 | 17 | The server reports disk changes through Jupyter Server's event stream, not polling |
 | 16 | Approved dependencies: `watchdog`, `@jupyterlab/statusbar`, `@jupyterlab/apputils` (#54) |
@@ -143,6 +143,8 @@ them are small and listed below.
 | 1, 10 | Record each cell run as a new `cell.execute` event, with a digest of its outputs, never their content |
 | — | Students install, enroll once, and create the Otter zip. Nothing else |
 | — | Contributor tracking is required |
+| — | Honeypot detection is declined (request 8): another extension already does it |
+| — | A file open in a tab that changes on disk is recorded when the tab takes the disk version (option B, request 14) |
 | — | Every cell run auto-saves the notebook; every heartbeat is logged |
 | — | Record with maximum granularity: letter by letter, with no avoidable delay |
 | — | The VS Code recorder is the main reference |
@@ -167,12 +169,10 @@ them are small and listed below.
 4. Teachers and TAs can open student servers, so they could read a student's identity file. Is that acceptable?
 5. Can `provjup` be added to the course image?
 6. Data 101 only: how much work happens in notebooks?
-7. Are any assignments already using hidden instructions aimed at AI tools (honeypots)? Could
-   we see examples, and is "the marker appears, ignoring whitespace" the right match rule?
-8. How are distributed notebooks produced (Otter Assign, on which operating system)?
+7. How are distributed notebooks produced (Otter Assign, on which operating system)?
    Provenance needs nbformat 4.5 or later and `\n` line endings: JupyterLab misplaces
    students' edits in cells containing Windows `\r\n`.
-9. Is `jupyter-collaboration` installed in the course image? Recording requires it off for v1.
+8. Is `jupyter-collaboration` installed in the course image? Recording requires it off for v1.
 
 ### For DataHub support
 

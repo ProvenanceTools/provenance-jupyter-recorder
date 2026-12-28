@@ -152,31 +152,12 @@ x = np.arange(10)
 | Run a cell | `cell.execute` | When the run ends: status, the source's sha256 and a digest of each output, never output content. New event (request 6) |
 | Clear outputs | `cell.outputs_clear` | One per clear command. New event (request 6) |
 | Switch kernel language | `doc.language` | `doc.open` also carries the language. New event (request 9) |
-| File changed on disk | `fs.external_change` | The server reports which files changed; the frontend reads the bytes, computes the view and compares it with the expected content |
+| File changed on disk | `fs.external_change` | The server reports which files changed; the frontend reads the bytes, computes the view and compares it with the expected content. For a file open in a tab, recorded when the tab takes the disk version (Revert, Overwrite or close); see request 14 |
 | Output-only change on disk | *nothing* | The view didn't change |
 
 Apart from the cell-run and language events (requests 6 and 9), there are **no new event
 types.** Ordinary text files (`.py`, `.csv`, …) opened in JupyterLab's text editor are recorded
 exactly as VS Code records them.
-
-### Derived flags (analyzer only, not logged events)
-
-Flags are computed by the analyzer from recorded events. The recorder doesn't emit
-them, and they add nothing to the `.slog`.
-
-| Flag | Fires when | Input | Honeypot data lives |
-|---|---|---|---|
-| `honeypot_similarity` **(proposed)** | A cell's text, at any recorded point or at submission, matches or closely resembles a staff-defined honeypot answer | Cell text rebuilt from `doc.open`, `doc.change`, `paste` and `fs.external_change` | Staff-side analyzer or server config, per assignment. **Never in the manifest, the recorder or the bundle.** |
-
-Evidence shown for each hit:
-
-- honeypot id, cell id and match score
-- when the text first appeared
-- how it arrived: typed, pasted, or external change
-- whether it was still present at submission
-
-A hit is a prompt for human review, not proof of misconduct. It must not produce a
-finding on its own.
 
 ---
 
@@ -296,14 +277,13 @@ helpers and a possible Windows bug in VS Code's `extension_hash`.
 6. `analyzer`: show replayed notebooks with JupyterLab's own notebook components, embedded in
    the replay view the way Monaco is *(decided; new analyzer dependencies need approval)*.
    `log-core` also gains a parser from the view back to cells, shared with the recorder.
-7. `/architecture`: ecosystem and roadmap diagrams, plus node details.
+7. `/architecture`: ecosystem and roadmap diagrams, plus node details. *(the owner asked
+   `provjup` to send it as a PR)*
 8. `known-good-extension-hashes.json`: add each release's hash, through `provjup`'s release
    step, with conformance vectors pinning byte-order sorting *(agreed; PR #48)*.
-9. `analysis-core`: add the `honeypot_similarity` heuristic and register it in
-   `known-flag-ids.ts`. Add a tuning-UI entry, heuristic docs and an `/architecture`
-   update. No format change is needed.
-10. `analyzer` or `server`: add staff-only storage and editing for each assignment's
-    honeypot answers.
+9. *Declined 2026-12-27:* honeypot detection. The project leaders declined it because another
+   extension already does it.
+10. *Declined with 9:* staff-only storage of honeypot answers.
 11. `docs/key-management.md`: allow the home-directory secret rule for hub-hosted recorders.
     *(approved; PR #49)*
 12. `log-core`: a `cell.execute` event for cell runs, with an output digest, and
@@ -313,8 +293,8 @@ helpers and a possible Windows bug in VS Code's `extension_hash`.
     *(PR #52; built here in #95)*. The viewer highlights each code cell in its language.
 
 PRs #51 and #52 conflict with each other in the monorepo (in `tools/export-conformance-vectors.ts`,
-`docs/prd.md` and two analyzer files, not in `log-core`), so whichever merges second needs a
-rebase there. The helper paths `provjup` imports are pinned by PR #56 (request 7).
+`docs/prd.md` and two analyzer files, not in `log-core`). Both are ours: #52 merges first, and we
+rebase #51, which also waits on the owner confirming its `capped.inputs` vector is final. The helper paths `provjup` imports are pinned by PR #56 (request 7).
 
 ---
 
@@ -377,10 +357,8 @@ drive-letter case problem that otherwise fails every suite.
 7. **Shared helpers (decided):** import the VS Code recorder's pure modules from the submodule,
    like log-core. Monorepo request 7 asks for a proper shared package later.
 8. **`log-core` delivery (decided):** a git submodule of the monorepo at `vendor/provenance`.
-9. **Honeypot matching (decided, v1, analyzer side):** a honeypot is a hidden instruction
-   aimed at AI tools that asks for a marker, such as a variable named `honey_pot`. The
-   analyzer flags the marker in text the student added, comparing with all whitespace
-   removed, to be revisited with professors. It is a flag, never a finding.
+9. **Honeypot matching (declined 2026-12-27):** the project leaders declined it, because another
+   extension already does honeypot detection. Nothing about honeypots is built.
 
 Decisions 10 to 19 are recorded in `docs/plans/2026-10-30-plan.md`. Apart from 5 above, the only
 one still open is **18, the same assignment in several browser tabs**, which needs the project lead; see

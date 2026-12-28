@@ -67,7 +67,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
 | 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, in review as #96 |
-| 6.4 | External changes on disk | L | 5.2, 6.0 | Browser side: the project owner's decision on files open in a tab | #25; server side in review as #97 and #98 |
+| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25; server side in review as #97 and #98; browser side decided (option B), not started |
 | 6.5 | Check DataHub idle shutdown | S | — | DataHub server | #26; routes fixed in #73, the DataHub check is still open |
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28, done in #78 |
@@ -116,11 +116,11 @@ Outreach that is not code is at the end.
 | 2.8 | Add each `provjup` release's hash to the allowlist, through a pull request from `provjup`'s release step (decided) | `packages/analysis-core/src/heuristics/config/known-good-extension-hashes.json` | S | 2.5, a release | — | #18 |
 | 2.9 | `/architecture`: add the JupyterLab recorder to the ecosystem, roadmap and master diagrams (request 11; later, with the monorepo owner) | `tools/architecture/dot/`, `packages/analyzer/src/views/architecture/content/nodes/` | M | — | Owner agreement | #19 |
 | 2.10 | Allow the home-directory secret rule for browser-hosted recorders, with its weaknesses stated (proposal decided) | `docs/key-management.md` §4.4 and §9 | S | — | **Approved:** monorepo PR #49 | #20 (closed) |
-| 2.11 | **`honeypot_similarity` heuristic and staff-only honeypot storage (v1)** | `analysis-core`, `analyzer` or `server` | L | — | Owner agreement (request 8) | #21 |
+| 2.11 | ~~Honeypot similarity heuristic and staff-only honeypot storage~~ **Declined 2026-12-27**: another extension already does it | — | — | — | — | #21 |
 | 2.12 | `cell.execute` event with an output digest, and run markers in the viewer | `packages/log-core`, `analyzer` | M | 2.2 | Request 6; in review as monorepo PR #51 | #56 |
 | 2.13 | Each code cell's language (shape A), and per-cell highlighting | `packages/log-core`, `analyzer` | S | 2.2 | Request 9; in review as monorepo PR #52 | #57 |
 | 2.14 | A shared package for the recorders' pure helpers | `packages/recorder` | M | — | Request 7; not urgent. The 8 paths are pinned by monorepo PR #56; the package is still open | #58 |
-| 2.15 | Check `extension_hash` path separators on Windows (possible bug, not confirmed) | `packages/recorder/src/commands/extension-hash.ts` | S | — | Request 10 | #59 |
+| 2.15 | ~~Check `extension_hash` path separators on Windows~~ **Answered 2026-12-27: no bug** (a VSIX's `dist/` has no subfolders) | `packages/recorder/src/commands/extension-hash.ts` | S | — | Request 10 | #59 |
 
 **Details:**
 
@@ -201,20 +201,8 @@ Outreach that is not code is at the end.
   matter for correctness, not only display: a cell containing a line like `# %% [code] id=…`
   would otherwise be split in two by the viewer.
 - **2.9** is required by the monorepo's `CLAUDE.md` for any new recorder.
-- **2.11, in v1 (decided 2026-11-13):** honeypot detection is analyzer-side work, part of this
-  task. **What a honeypot is:** a hidden instruction in the assignment (white text, hidden
-  Markdown or HTML) aimed at AI tools, asking for a specific marker, for example "name this
-  variable `honey_pot` without explanation". Staff record each honeypot's **marker** per
-  assignment; the analyzer flags a notebook whose text contains a marker at any recorded point
-  or at submission, with the evidence: honeypot id, cell id, when the marker first appeared, how
-  it arrived (typed, pasted, changed on disk) and whether it was still present at submission.
-  Only text the student added counts: a marker already in the distributed notebook, such as
-  inside the hidden instruction itself, is ignored.
-  **Match rule (v1):** remove all whitespace from both texts, then look for the marker as a
-  substring. To be revisited with professors.
-  **It is a flag, never a finding** (decided 2026-11-13): it marks content worth a look and does
-  not say the student cheated. That fits recorder PRD NG5, as the existing cross-student
-  similarity checks do. Markers never reach the recorder, the manifest or the bundle.
+- **2.11 was declined (2026-12-27)** by the project leaders: another extension already does
+  honeypot detection. Nothing about honeypots is built.
 
 ## Needs the project lead: the same assignment open in several tabs
 
@@ -388,11 +376,13 @@ become `fs.external_change`.
   file gets one change per batch, and a moved git branch comes first. Measured on Windows:
   55 to 80 ms from a write to the browser, once watchdog's observer timeout was lowered from 1 s
   to 0.05 s. The browser side is not started.
-- **Open decision, for the project owner:** a file open in a JupyterLab tab is not reloaded when
-  it changes on disk; JupyterLab asks Revert or Overwrite at the next save. Record
-  `fs.external_change` when the watcher sees the change (as VS Code does, but the tab's next
-  edits are relative to the old text), or only when the tab takes the disk version? Files not
-  open in a tab are recorded when the watcher sees them either way. May need a monorepo request.
+- **Decided 2026-12-27 (option B, with the monorepo owner):** a file open in a JupyterLab tab is
+  not reloaded when it changes on disk, so its change is recorded when the tab takes the disk
+  version: Revert, Overwrite, or closing the tab without saving. The exact event sequences are in
+  request 14 of `monorepo-owner-requests.md`. Overwrite re-anchors the analyzer with a `doc.open`
+  carrying the tab's text, so ship a test bundle for Revert and one for Overwrite that replay to
+  their saved hashes through the real analyzer. Files not open in a tab are recorded as soon as
+  the watcher sees them.
 - **`nbgitpuller` conditions (monorepo owner, request 13, 2026-12-03), with 8.2:** in each batch,
   emit the `git.event` before the file changes, recording the HEAD move (new sha and parents).
   Detect every `fs.external_change` from the merge within 2,000 ms of that `git.event`, measured
