@@ -3,6 +3,7 @@ import { FixedClock, sha256Hex } from '../../../src/core/index';
 import type { DocChangePayload, HashedEnvelope } from '../../../src/core/index';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 import { FileWiring } from '../../../src/recorder/wiring/file-editor-wiring';
+import { ExpectedContentRegistry } from '../../../src/recorder/watch/expected-content';
 import { applyDeltas } from '../../support/replay';
 
 function setup() {
@@ -79,5 +80,30 @@ describe('FileWiring', () => {
       range: { start: { line: 1, character: 0 }, end: { line: 1, character: 5 } },
       was_selection: true,
     });
+  });
+});
+
+describe('FileWiring and the expected content', () => {
+  const scope = { track: ['a.py'], ignore: [], attachments: [] };
+
+  it('remembers the text a reviewed file opened and closed with, not each edit', () => {
+    const expected = new ExpectedContentRegistry(scope);
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new FileWiring(host, expected);
+    wiring.opened('a.py', 'x');
+    expect(expected.get('a.py')?.content).toBe('x');
+    wiring.sourceChanged('a.py', [{ retain: 1 }, { insert: 'y' }], 'xy');
+    expect(expected.get('a.py')?.content).toBe('x');
+    wiring.closed('a.py');
+    expect(expected.get('a.py')?.content).toBe('xy');
+  });
+
+  it('holds nothing for a file the manifest does not review', () => {
+    const expected = new ExpectedContentRegistry(scope);
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new FileWiring(host, expected);
+    wiring.opened('other.py', 'x');
+    wiring.closed('other.py');
+    expect(expected.get('other.py')).toBeUndefined();
   });
 });

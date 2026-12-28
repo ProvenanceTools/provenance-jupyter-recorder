@@ -12,8 +12,8 @@
  * under a key derived from the manifest signature (VS Code step 4b).
  */
 
-import { encryptSessionPrivkey, generateSessionKeypair } from '../../core/index';
-import type { Clock, Manifest, SessionKeypair } from '../../core/index';
+import { encryptSessionPrivkey, generateSessionKeypair, scopeFromManifest } from '../../core/index';
+import type { Clock, Manifest, ResolvedScope, SessionKeypair } from '../../core/index';
 import { resolveVerifiedCapturePolicy } from '../activation/manifest-loader';
 import type { FileWriteProblem } from '../io/atomic-write';
 import { MetaWriter } from '../io/meta-writer';
@@ -21,6 +21,7 @@ import type { HostFacts, ProvjupServer } from '../io/server-client';
 import { SessionWriter, type Timers, type WriterProblem } from '../io/session-writer';
 import { FileWiring } from '../wiring/file-editor-wiring';
 import { NotebookWiring } from '../wiring/notebook-wiring';
+import { ExpectedContentRegistry } from '../watch/expected-content';
 import { checkpointCadence } from './checkpoint-cadence';
 import { CheckpointScheduler } from './checkpoint-scheduler';
 import { buildRecorderContext } from './recorder-context';
@@ -60,6 +61,12 @@ export interface RecordingSession {
   readonly notebooks: NotebookWiring;
   /** Plain text file edits for files in this assignment. */
   readonly files: FileWiring;
+  /** The manifest's file scope: which paths are under review. */
+  readonly scope: ResolvedScope;
+  /** The last recorded content of each reviewed file, compared with the disk. */
+  readonly expected: ExpectedContentRegistry;
+  /** True while the assignment-relative path is open in a tab. */
+  isOpen(path: string): boolean;
   /** Emit session.end and write everything still buffered. Idempotent. */
   end(reason: string): Promise<void>;
 }
@@ -134,8 +141,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // Document events that arrive after the session ended (a late signal while the page
   // closes) are dropped instead of reaching a disposed writer.
   const emitWhileOpen: SessionHost['emit'] = (kind, data) => (ended ? null : host.emit(kind, data));
-  const notebooks = new NotebookWiring({ emit: emitWhileOpen });
-  const files = new FileWiring({ emit: emitWhileOpen });
+  // As in VS Code: one scope and one registry per session, shared by every wiring.
+  const scope = scopeFromManifest(deps.manifest);
+  const expected = new ExpectedContentRegistry(scope);
+  const notebooks = new NotebookWiring({ emit: emitWhileOpen }, expected);
+  const files = new FileWiring({ emit: emitWhileOpen }, expected);
 
   return {
     root: deps.root,
@@ -147,6 +157,9 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     checkpoints,
     notebooks,
     files,
+    scope,
+    expected,
+    isOpen: (path) => notebooks.isOpen(path) || files.isOpen(path),
     async end(reason: string): Promise<void> {
       if (ended) return;
       ended = true;

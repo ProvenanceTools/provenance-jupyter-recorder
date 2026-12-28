@@ -10,6 +10,7 @@ import type { DocChangePayload, HashedEnvelope } from '../../../src/core/index';
 import { textView, type CellSource } from '../../../src/notebook/text-view';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 import { MAX_INLINE_BYTES, NotebookWiring } from '../../../src/recorder/wiring/notebook-wiring';
+import { ExpectedContentRegistry } from '../../../src/recorder/watch/expected-content';
 import { applyDeltas } from '../../support/replay';
 
 function setup() {
@@ -189,6 +190,25 @@ describe('NotebookWiring resynchronization', () => {
         { id: 'a', cell_type: 'code', source: 'x = 10' },
         { id: 'b', cell_type: 'markdown', source: '## Q3' },
       ]),
+    );
+  });
+});
+
+describe('NotebookWiring and the expected content', () => {
+  it('remembers the view a reviewed notebook opened and closed with', () => {
+    const expected = new ExpectedContentRegistry({
+      track: ['nb.ipynb'],
+      ignore: [],
+      attachments: [],
+    });
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new NotebookWiring(host, expected);
+    wiring.opened('nb.ipynb', cells);
+    expect(expected.get('nb.ipynb')?.content).toBe(textView(cells));
+    wiring.sourceChanged('nb.ipynb', 'a', [{ retain: 5 }, { insert: '0' }], 'x = 10');
+    wiring.closed('nb.ipynb');
+    expect(expected.get('nb.ipynb')?.content).toBe(
+      textView([{ ...cells[0]!, source: 'x = 10' }, cells[1]!]),
     );
   });
 });

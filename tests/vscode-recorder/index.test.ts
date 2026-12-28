@@ -16,6 +16,7 @@ const repoRoot = join(__dirname, '..', '..');
 /** Every name the import site re-exports, with the type each must have. */
 const REEXPORTS: Record<string, 'number' | 'function'> = {
   MAX_INLINE_BYTES: 'number',
+  ExpectedContentRegistry: 'function',
 };
 
 describe('vscode-recorder import site', () => {

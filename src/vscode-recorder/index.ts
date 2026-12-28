@@ -13,3 +13,4 @@
  */
 
 export { MAX_INLINE_BYTES } from '../../vendor/provenance/packages/recorder/dist/provjup/events/inline-content-limits.js';
+export { ExpectedContentRegistry } from '../../vendor/provenance/packages/recorder/dist/provjup/state/expected-content-registry.js';
