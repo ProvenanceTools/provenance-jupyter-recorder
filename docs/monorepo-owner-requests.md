@@ -39,7 +39,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
 | 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; sequences in #102 and #103, test bundles in #104 | External changes in `provjup` |
 | 17 | Otter's zip read by a direct upload | Analyzer question | **Answered:** every upload route reads `.provenance/`; two checks for us | The Gradescope and `provgate` run (9.3) |
-| 16 | Check 7 after an `fs.external_change` | Analyzer | **Confirmed;** we send the fix (D1-safe, hash-checked) | Saves after an outside change actually checked |
+| 16 | Check 7 after an `fs.external_change` | Analyzer | **Confirmed;** fix sent as monorepo PR #63 | Saves after an outside change actually checked |
 | 18 | `machine_id` can be confirmed from a bundle | Privacy question | **Answered:** stays as is (a format change); keep computing it the same way | — |
 | 19 | `build_diagrams.py` on Windows | Tooling | **Fixed:** monorepo PR #62 | Regenerating diagrams on Windows |
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
@@ -784,6 +784,10 @@ against `main`. It must:
 - reseed only when `sha256(new_content) === new_hash`.
 
 Newly checked saves can fail check 7 on existing submissions when they are recomputed.
+
+**Sent (2026-12-27): monorepo PR #63.** It skips the D1 events (read from `buildIndex`), reseeds
+only on a matching hash, and lets the first save after a reseed match either the disk version or
+the editor's own one. A save matching neither is reported as not checked, never failed.
 
 ---
 
