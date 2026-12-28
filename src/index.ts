@@ -4,11 +4,12 @@
  * The plugin has no settings, so it has no settings schema: students get no knobs to change.
  * On start it activates recording for every verified assignment folder
  * under the server root, records edits, cursor moves and selections in notebooks and text files
- * in those folders, records window focus changes and the installed extensions, and ends the
- * sessions when the page closes.
+ * in those folders, records window focus changes and the installed extensions, records changes
+ * on disk to reviewed files that are not open in a tab, and ends the sessions when the page
+ * closes.
  *
- * Not yet connected (later tasks): paste and heartbeat signals, external changes, the status
- * item, and recovery after the page reloads.
+ * Not yet connected (later tasks): paste and heartbeat signals, changes on disk to files open
+ * in a tab, the status item, and recovery after the page reloads.
  */
 
 import type { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
@@ -23,6 +24,7 @@ import { ServerClient } from './recorder/io/server-client';
 import { browserTimers } from './recorder/io/session-writer';
 import { keystrokeTimer, timingRequested } from './recorder/perf/keystroke-timing';
 import { connectFocus } from './recorder/wiring/focus-wiring';
+import { connectFsWatcher } from './recorder/watch/fs-watcher';
 import { connectJupyterDocuments, type Disposable } from './recorder/wiring/jupyter-documents';
 import { startExtensionSnapshot } from './recorder/wiring/snapshot-wiring';
 
@@ -66,6 +68,20 @@ async function start(
   console.info(`${PLUGIN_ID}: recording ${roots.length} assignment(s)`, roots);
   if (roots.length === 0) return;
 
+  // A file's text by server path, or `null` when it is gone or cannot be read.
+  const readText = async (path: string): Promise<string | null> => {
+    try {
+      const file = await app.serviceManager.contents.get(path, {
+        type: 'file',
+        format: 'text',
+        content: true,
+      });
+      return typeof file.content === 'string' ? file.content : null;
+    } catch {
+      return null;
+    }
+  };
+
   const documents = connectJupyterDocuments({
     sessions: () => outcome.registry.all(),
     notebooks,
@@ -73,18 +89,15 @@ async function start(
     // Only the browser check turns this on (scripts/browser-keystroke-check.mjs).
     timeKeystroke: keystrokeTimer(timingRequested(globalThis), performance),
     onNotRecorded: (path, reason) => console.warn(`${PLUGIN_ID}: not recording ${path}: ${reason}`),
-    readSavedText: async (path) => {
-      try {
-        const file = await app.serviceManager.contents.get(path, {
-          type: 'file',
-          format: 'text',
-          content: true,
-        });
-        return typeof file.content === 'string' ? file.content : null;
-      } catch {
-        return null;
-      }
-    },
+    readSavedText: readText,
+  });
+
+  const fsWatcher = connectFsWatcher({
+    sessions: () => outcome.registry.all(),
+    stream: app.serviceManager.events.stream,
+    watch: (root) => server.watch(root),
+    readText,
+    onProblem: (message) => console.warn(`${PLUGIN_ID}: ${message}`),
   });
 
   const focus = connectFocus({
@@ -116,6 +129,7 @@ async function start(
   window.addEventListener('pagehide', () => {
     closed = true;
     snapshot?.dispose();
+    fsWatcher.dispose();
     focus.dispose();
     documents.dispose();
     void outcome.registry.endAll('page_closed');
