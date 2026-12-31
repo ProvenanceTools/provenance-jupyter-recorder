@@ -10,8 +10,8 @@ helpers, from this monorepo as a git submodule rather than porting them. So ever
 has to land in the monorepo first, and format changes need your approval.
 
 Today `provjup` records typing in notebooks and text files one keystroke at a time, along with
-saves, selections, window focus, the installed extensions and signed checkpoints. Terminal
-recording, a status item and degraded mode are in review. It has been
+saves, selections, window focus, the installed extensions, signed checkpoints, pastes, external
+changes on disk, terminals opened, a status item and degraded mode. It has been
 tested in real JupyterLab 4.4.5 and 4.5.0, the versions Data 101–102 and Data 100 run. A student's
 logs reach the Otter submission zip and replay exactly to the submitted notebook. Students can't
 use it yet: the analyzer cannot read notebook recordings until requests 1 and 2 land, and check 8
@@ -512,7 +512,7 @@ regenerated SVGs and node details.
   through the `vendor/provenance` submodule, with **no port**; a TypeScript frontend records, and a
   Python server extension only moves bytes; it adds its tree hash to the allowlist through its
   release step.
-- **Signals captured** (terminals, the status item and degraded mode are in review):
+- **Signals captured:**
   keystroke-level notebook and text-file edits through the `ipynb-source-v1`
   view, saves, selections and window focus, `terminal.open` (no commands, as VS Code without shell
   integration), `ext.snapshot` of lab and server extensions, and signed checkpoints every 100

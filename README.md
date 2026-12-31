@@ -17,9 +17,9 @@ analyzer, validation checks and heuristics can read them.
 > extension finds verified assignment folders, starts a session for each, and writes a
 > hash-chained log with signed checkpoints. Typing in notebooks and text files is recorded one
 > keystroke at a time and replays exactly, along with saves, selections, window focus and the
-> installed extensions. In review (#80 to #104): pastes, cell runs, the notebook's language,
-> terminals opened, a status item and degraded mode, and external changes on disk.
-> Still to come: heartbeats, git, peer witnessing, chain
+> installed extensions, pastes, terminals opened, a status item and degraded mode, and external
+> changes on disk. Waiting on monorepo PRs: cell runs, the notebook's language and
+> `extension_hash`. Still to come: heartbeats, git, peer witnessing, chain
 > recovery, the rolling seal and enrollment. Students need the analyzer changes first (monorepo
 > request 1). See [Open decisions](#open-decisions) and `docs/project-status.md`.
 
@@ -50,7 +50,7 @@ and never blocks recording.
 
 - **Output content, kernel activity, notebook metadata.** Cell *sources* are recorded (see
   [Notebook text view](#notebook-text-view-ipynb-source-v1)). Cell runs are recorded as
-  `cell.execute` (in review: #93, #94, after monorepo PR #51), with a digest of their outputs
+  `cell.execute` (built in #93 and #94, which wait on monorepo PR #51), with a digest of their outputs
   (hashes, sizes and output types) but never the outputs themselves.
 - Anything outside an activated assignment folder.
 - Anything over the network. The frontend talks only to its own Jupyter server
