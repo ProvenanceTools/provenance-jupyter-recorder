@@ -7,12 +7,16 @@
  * in those folders, records window focus changes and the installed extensions, shows a
  * "Provenance: recording" status item, and ends the sessions when the page closes.
  *
- * Not yet connected (later tasks): paste and heartbeat signals, external changes, degraded
- * mode, and recovery after the page reloads.
+ * If a session's log cannot be saved, it goes into degraded mode, as in VS Code: the status item
+ * says so and the student gets one dismissible warning.
+ *
+ * Not yet connected (later tasks): paste and heartbeat signals, external changes, and recovery
+ * after the page reloads.
  */
 
 import type { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
 import { IEditorTracker } from '@jupyterlab/fileeditor';
+import { Notification } from '@jupyterlab/apputils';
 import { PageConfig } from '@jupyterlab/coreutils';
 import { INotebookTracker } from '@jupyterlab/notebook';
 import { IStatusBar } from '@jupyterlab/statusbar';
@@ -23,6 +27,7 @@ import { activate } from './recorder/activation/activation';
 import type { RecorderState } from './recorder/activation/recorder-state';
 import { mountStatusItem, type StatusItem } from './recorder/activation/status-bar';
 import { extSnapshotPayload } from './recorder/events/snapshot-payloads';
+import { degradedNotifier } from './recorder/failure/degraded-notifier';
 import { ServerClient } from './recorder/io/server-client';
 import { browserTimers } from './recorder/io/session-writer';
 import { keystrokeTimer, timingRequested } from './recorder/perf/keystroke-timing';
@@ -56,6 +61,12 @@ async function start(
   statusBar: IStatusBar | null,
 ): Promise<void> {
   const server = new ServerClient(app.serviceManager.serverSettings);
+  // Filled in once the status item exists; a session can only degrade after it started.
+  let onDegraded = (): void => undefined;
+  // As in VS Code, one dismissible warning, however many sessions degrade.
+  const notify = degradedNotifier((message) => {
+    Notification.warning(message, { autoClose: false });
+  });
   const outcome = await activate({
     server,
     clock: new SystemClock(),
@@ -63,6 +74,11 @@ async function start(
     jupyterlabVersion: app.version,
     onProblem: (root, problem) =>
       console.warn(`${PLUGIN_ID}: log write problem in ${root}`, problem),
+    onDegraded: (root, reason) => {
+      console.warn(`${PLUGIN_ID}: recording degraded in ${root}: ${reason}`);
+      notify(reason);
+      onDegraded();
+    },
   });
 
   if (outcome.discoveryError !== undefined) {
@@ -86,6 +102,10 @@ async function start(
   };
   const status: StatusItem | undefined =
     statusBar === null ? undefined : mountStatusItem(statusBar, state, () => new Widget());
+  onDegraded = () => {
+    state.degraded = true;
+    status?.update(state);
+  };
 
   const documents = connectJupyterDocuments({
     sessions: () => outcome.registry.all(),

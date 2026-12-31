@@ -24,6 +24,8 @@ export class FakeServer implements ProvjupServer {
   inventory: ExtensionInventory = { lab: [], server: [] };
   /** Fail this many upcoming appends without writing. */
   failNext = 0;
+  /** When failing appends, say the disk is full, as the server does for ENOSPC. */
+  diskFull = false;
   /** Write this many upcoming appends but report a network error, as a lost reply would. */
   loseReplies = 0;
   appendCalls = 0;
@@ -57,7 +59,11 @@ export class FakeServer implements ProvjupServer {
     this.appendCalls++;
     if (this.failNext > 0) {
       this.failNext--;
-      return Promise.resolve({ kind: 'error', message: 'network down' });
+      return Promise.resolve(
+        this.diskFull
+          ? { kind: 'error', message: 'write failed: No space left on device', diskFull: true }
+          : { kind: 'error', message: 'network down' },
+      );
     }
     const path = `${dir}/.provenance/${file}`;
     const current = this.files.get(path) ?? new Uint8Array();
