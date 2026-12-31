@@ -10,8 +10,8 @@ helpers, from this monorepo as a git submodule rather than porting them. So ever
 has to land in the monorepo first, and format changes need your approval.
 
 Today `provjup` records typing in notebooks and text files one keystroke at a time, along with
-saves, selections, window focus, the installed extensions and signed checkpoints. Terminal
-recording, a status item and degraded mode are in review. It has been
+saves, selections, window focus, the installed extensions, signed checkpoints, pastes, external
+changes on disk, terminals opened, a status item and degraded mode. It has been
 tested in real JupyterLab 4.4.5 and 4.5.0, the versions Data 101–102 and Data 100 run. A student's
 logs reach the Otter submission zip and replay exactly to the submitted notebook. Students can't
 use it yet: the analyzer cannot read notebook recordings until requests 1 and 2 land, and check 8
@@ -512,10 +512,11 @@ regenerated SVGs and node details.
   through the `vendor/provenance` submodule, with **no port**; a TypeScript frontend records, and a
   Python server extension only moves bytes; it adds its tree hash to the allowlist through its
   release step.
-- **Signals captured** (terminals, the status item and degraded mode are in review):
+- **Signals captured:**
   keystroke-level notebook and text-file edits through the `ipynb-source-v1`
-  view, saves, selections and window focus, `terminal.open` (no commands, as VS Code without shell
-  integration), `ext.snapshot` of lab and server extensions, and signed checkpoints every 100
+  view, saves, selections and window focus, `terminal.open`, `terminal.command` for bash terminals
+  (through server-side shell integration; other shells record `shell_integration: false`),
+  pastes, `fs.external_change`, `ext.snapshot` of lab and server extensions, and signed checkpoints every 100
   entries.
 - **Activation and failure handling:** activation on a Manifest 2.0 chain; refusing documents
   shared through real-time collaboration; a status item; degraded mode when the log can't be
@@ -553,8 +554,9 @@ passing review:
 - Regenerate the SVGs with `python3 tools/architecture/build_diagrams.py` (needs Graphviz) and
   commit them with the `.dot` changes. Run the analyzer suite: `nodes.coverage.test.ts` fails on a
   node without a detail, or a detail left for a removed node.
-- Show only what has shipped as current. Terminals, the status item and degraded mode are "in
-  review" until they merge; paste, external-change and git signals stay planned (6.3, 6.4, 8.2).
+- Show only what has shipped as current. Terminals (with commands in bash), the status item,
+  degraded mode, pastes and external changes have merged (2026-12-31); git signals stay planned
+  (8.2).
 - No honeypots anywhere (request 8 was declined). Describe the shared helpers as the eight files
   pinned in #56 (`shared-helpers.contract.test.ts`), not a `recorder-core` package.
 - After it lands, the monorepo's rule applies to `provjup` too: any change to the JupyterLab

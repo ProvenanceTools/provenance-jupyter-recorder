@@ -1,6 +1,6 @@
 # Project status: provjup
 
-Updated 2026-12-27. This page summarizes where the JupyterLab recorder stands. Details live in:
+Updated 2026-12-31. This page summarizes where the JupyterLab recorder stands. Details live in:
 
 - [`plans/2026-10-30-plan.md`](plans/2026-10-30-plan.md): the full plan and task breakdown
 - [`plans/2026-11-13-task-5-edits.md`](plans/2026-11-13-task-5-edits.md): the step-by-step log of the latest task
@@ -12,15 +12,17 @@ In JupyterLab 4.4.5 and 4.5.0, the versions Data 101–102 and Data 100 run, the
 verified assignment folders, starts a session for each, and writes a hash-chained log. Merged into
 `scaffold/initial`: typing in notebooks and text files, one event per keystroke, replaying exactly
 (Task 5); selections and window focus (6.2); `.slog.meta` (7.1); signed checkpoints (7.2); the
-refusal to record during real-time collaboration (5.4); and the installed-extensions snapshot (8.5).
+refusal to record during real-time collaboration (5.4); the installed-extensions snapshot (8.5);
+and, on 2026-12-31, pastes (6.3), external changes on disk (6.4), terminals and their commands
+in bash, through server-side shell integration (8.1), the status item and degraded mode (7.7), the identity store (8.4), the JupyterLab 4.4.5 build (9.2),
+the Otter zip check (9.5) and CI.
 
-In review, as 23 open pull requests (#80 to #104, besides this page's #99): pastes (6.3), cell runs (Task 10), the notebook's
-language (5.5), terminals opened (8.1), the status item and degraded mode (7.7), the identity store
-(8.4), `extension_hash` (7.4), external changes on disk (6.4), the JupyterLab 4.4.5 build
-(9.2) and the Otter zip check (9.5). On 2026-12-27 all 18 were merged together locally and
-checked: every test, typecheck, lint and the production build pass, and in real JupyterLab 4.4.5 the
-merged build records a cell run, a paste and the notebook's language, and its log replays to the
-saved notebook.
+Still open, because each waits on a monorepo PR: `extension_hash` (7.4, #91), cell runs (Task 10,
+#93 and #94) and the notebook's language (5.5, #95). Merged together with these locally on
+2026-12-27, every test, typecheck, lint and the production build passed, and in real JupyterLab
+4.4.5 the build recorded a cell run, a paste and the notebook's language, and its log replayed to
+the saved notebook. All four need their branches updated against `scaffold/initial` before they
+merge.
 
 | Area | State |
 | --- | --- |
@@ -28,9 +30,9 @@ saved notebook.
 | `log-core` | Git submodule at monorepo commit `fe3a290`, built locally. #93 and #94 point it at monorepo PR #51, and #95 at PR #52, until those merge |
 | Session host | Ported from VS Code; every entry hash-chained |
 | Notebook text view and deltas | Implemented and tested; keystroke p99 0.3 to 0.4 ms in real JupyterLab on a 2 MB notebook (`scripts/browser-keystroke-check.mjs`), 0.13 to 0.17 ms in `npm run bench` |
-| Tests | With all open PRs merged: 338 TypeScript and 129 Python passing (3 POSIX-only tests skip on Windows), 40 to-do stubs; conformance vectors match their exports |
+| Tests | On `scaffold/initial` (2026-12-31): 393 TypeScript and 146 Python passing (5 POSIX-only tests skip on Windows), 36 to-do stubs; conformance vectors match their exports. CI runs typecheck, lint, tests and the production build, and pytest, ruff and mypy on Python 3.11 and 3.12 |
 | Activation and session logs | Working in real JupyterLab (Task 4); `.slog.meta` written atomically (7.1) |
-| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2). Pastes in review (#96); heartbeats wait on decision 18; external changes in review (#97, #98, #100 to #104) |
+| Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2); pastes (6.3); external changes on disk (6.4). Heartbeats wait on decision 18 |
 | VS Code helpers | Imported from the submodule through `src/vscode-recorder/` (6.0) |
 
 ## Progress
@@ -49,45 +51,32 @@ saved notebook.
 | 2026-11-15 | Merged the code stack (#5, #6, #48) into `scaffold/initial` |
 | 2026-11-18 | Checked on JupyterLab 4.4.5 with Data 101's image packages (9.2): recording works and the keystroke budget holds |
 | 2026-12-02 | Built against JupyterLab 4.4.5, approved by the project owner, so the extension no longer asks for 4.5 or later; see the README's "Which JupyterLab we build against" |
+| 2026-12-31 | Merged #80 to #106 (22 PRs) into `scaffold/initial`, with CI; deleted their branches. #91 and #93 to #95 wait on the monorepo |
+| 2026-12-31 | Merged #108 (text files with Windows line endings now replay to their saves) and #109 to #111 (`terminal.command` for bash, decided the same day) |
 
 ### Open pull requests
 
-Stacked pull requests merge in order, base first. All 18 merge together; the conflicts between
-them are small and listed below.
+The rest of the queue, #80 to #106, merged on 2026-12-31. Each PR below waits on a monorepo PR,
+and each needs its branch updated against `scaffold/initial` before it merges.
 
 | PR | Contents | Waits on |
 | --- | --- | --- |
-| #80 | Conformance checks for Manifest 2.0 chains and the encrypted session key | — |
-| #81 → #84 → #86 | Build against JupyterLab 4.4.5 (9.2), then the status item and degraded mode (7.7) | — |
-| #83 | Browser check: save wait, checkpoints and snapshots | — |
-| #82 | Otter zip check and demo guide (9.5, part) | — |
-| #85 | `terminal.open` (8.1) | — |
-| #87 → #88 → this page's PR | Docs: confirmations, the monorepo requests, this update | — |
-| #89 | Test: positions count lines only at `\n` | — |
-| #90 | Identity store, `0600` in a `0700` folder (8.4, part) | — |
 | #91 | `extension_hash` (7.4, part) | Monorepo PR #48 |
 | #93 → #94 | `cell.execute` and `cell.outputs_clear` (Task 10) | Monorepo PR #51 |
 | #95 | The notebook's language (5.5) | Monorepo PR #52 |
-| #96 | Paste detection (6.3) | — |
-| #97 → #98 | Server-side disk watcher and its event stream (6.4, part) | — |
-| #100 → #101 → #102 → #103 → #104 | Browser side of 6.4: expected content, closed-file changes, Overwrite and close, Revert, then the Revert and Overwrite test bundles | #101 needs #96 or monorepo PR #57 |
 
-**Conflicts when they merge** (checked 2026-12-27; each takes both sides):
+**Conflicts left when they merge** (each takes both sides):
 
-- `src/index.ts`: #85, #94 and #96 each add to the plugin's top comment and its imports.
-- `src/core/index.ts` and `tests/conformance/fixtures/README.md`: #93, #95 and #96 each add exports
+- `src/index.ts`: #94 adds to the plugin's top comment and its imports.
+- `src/core/index.ts` and `tests/conformance/fixtures/README.md`: #93 and #95 each add exports
   and fixture notes.
 - #95 against #93 and #94: `notebook-wiring.ts`, `jupyter-documents.ts` and their tests both add
   to the same places (keep `runs: []` and `language` in the open-notebook record). The submodule
   needs a monorepo commit with both #51 and #52, which exists only once both merge there (#52
   first, as agreed with the owner). Until then, the fork's `provjup/integration` branch has both.
-  That branch (`597d793c`, all 13 open monorepo PRs on `main`) builds and typechecks; log-core,
-  shared and analysis-core pass in full, and the recorder, analyzer and tools failures left also
-  fail on `main` on Windows (checked 2026-12-27). #46 and #47 now carry the check 8 escape fix
-  themselves, so each compiles on its own.
-- `recording-session.ts`: #96 routes document events through the paste correlator, and #94 passes
-  `runs` to `NotebookWiring`; the merged line is `new NotebookWiring({ emit: emitDocument }, runs)`.
-- `provjup/api/routes.py`: #85 and #98 each add a route.
+- `recording-session.ts`: #94 passes `runs` to `NotebookWiring`; with the merged paste and
+  expected-content wiring the line becomes `new NotebookWiring({ emit: emitDocument }, expected, runs)`
+  or equivalent, settled when #94 is updated.
 
 ## Tasks
 
@@ -98,9 +87,9 @@ them are small and listed below.
 | 3 | Real build | **Done**, in PRs #2 to #5; blockers B4 to B6 resolved |
 | 4 | Activation, session lifecycle, log writing through the server | **Done**, in PR #6 |
 | 5 | Text files, then the notebook view | **Done**, in PR #48; notebooks need B1 and B2 before students use them |
-| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0 and 6.2 done; 6.3 in review (#96); 6.4 in review (#97, #98, #100 to #104); 6.1 waits on decision 18 |
-| 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2 and 7.8 done; 7.7 in review (#84, #86); 7.4's hash in #91 |
-| 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.5 done; 8.1 (#85) and 8.4's store (#90) in review |
+| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0, 6.2, 6.3 and 6.4 done; 6.1 waits on decision 18 |
+| 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2, 7.7 and 7.8 done; 7.4's hash in #91; the rolling seal is next (due 2027-01-04) |
+| 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.1 and 8.5 done (8.1: `terminal.open` in #85, `terminal.command` for bash in #109 to #111); 8.4's store (#90) merged |
 | 9 | Real tests in Data 100, 101 and 102; release; guides; local demo | After Task 8, with check 8 deployed |
 | 10 | Cell runs (`cell.execute`) with an output digest, shown in the analyzer | Built in #93 and #94; waits on monorepo PR #51 |
 

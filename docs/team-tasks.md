@@ -66,8 +66,8 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 6.1 | Heartbeats that survive hidden tabs | M | — | **Several tabs (project lead)** | #22 |
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
-| 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, in review as #96 |
-| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25; in review: server side #97 and #98, browser side #100 to #104 (option B) |
+| 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, done in #96 |
+| 6.4 | External changes on disk | L | 5.2, 6.0 | — | #25, done: server side #97 and #98, browser side #100 to #104 (option B) |
 | 6.5 | Check DataHub idle shutdown | S | — | DataHub server | #26; routes fixed in #73, the DataHub check is still open |
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28, done in #78 |
@@ -75,12 +75,12 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 (#48); the Python hash is in draft #91 | #30 |
 | 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | **Several tabs (project lead)** | #31 |
 | 7.6 | One session across browser tabs | M | — | **Several tabs (project lead)** | #32 |
-| 7.7 | Degraded mode and status item | M | — | — | #33, in review as #84 and #86 |
+| 7.7 | Degraded mode and status item | M | — | — | #33, done in #84 and #86 |
 | 7.8 | Remove the seal-command stubs | S | — | — | #34, done in #68 |
-| 8.1 | Terminal commands | M | 5.1 | — | #35; `terminal.open` in review as #85 |
+| 8.1 | Terminal commands | M | 5.1 | — | #35, done: `terminal.open` in #85, `terminal.command` (bash) in #109 to #111 |
 | 8.2 | Git events | M | 5.1 | — | #36 |
 | 8.3 | Peer witnessing | M | 6.4 | — | #37 |
-| 8.4 | Identity and enrollment | L | 7.1 | Request 4 approved (#49); the store is in #90 | #38 |
+| 8.4 | Identity and enrollment | L | 7.1 | Request 4 approved (#49); the store is done in #90 | #38 |
 | 8.5 | Extension snapshot | S | — | — | #39, done in #75 and #76 |
 | 9.1 | End-to-end test in real JupyterLab | M | 7.4 | Dependency approval (Galata) | #40 |
 | 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, done: built against 4.4.5 since 2026-12-02 |
@@ -350,7 +350,7 @@ signal without discussion.
 - Import `paste-classifier.ts` and `paste-payload.ts` from the submodule through
   `src/vscode-recorder/` (6.0, #52); never copy them. Port `paste-reconciler.ts`, which
   uses `vscode`, as JupyterLab glue.
-- **Status (2026-12-27):** built in #96, checked in JupyterLab 4.4.5. As in VS Code
+- **Status (2026-12-31):** merged in #96, checked in JupyterLab 4.4.5. As in VS Code
   (`classifyChange`), a paste under 30 characters is recorded as typing. A larger one is a
   `paste`, or a `doc.change` with `source` `paste_confirmed` or `paste_likely` when it cannot
   replay as one `paste` (more than one range, or too large to inline). The VS Code helpers use Node's `Buffer`, which JupyterLab does not
@@ -371,12 +371,14 @@ become `fs.external_change`.
   what you compare against. For notebooks, compare views, so output-only changes emit nothing.
 - Conformance: `fixtures/external-change-content.json`. Measure notification speed on a Data 100
   server.
-- **Status (2026-12-27):** the server side is in review as #97 (the watcher) and #98 (the
+- **Status (2026-12-31, merged):** the server side is #97 (the watcher) and #98 (the
   `/provjup/watch` route and the event). Batches close 150 ms after their first notice, each
   file gets one change per batch, and a moved git branch comes first. Measured on Windows:
   55 to 80 ms from a write to the browser, once watchdog's observer timeout was lowered from 1 s
-  to 0.05 s. The browser side is in review as #100 (expected content), #101 (files not open in
+  to 0.05 s. The browser side is #100 (expected content), #101 (files not open in
   a tab), #102 (Overwrite and closing without saving), #103 (Revert) and #104 (the test bundles).
+  #108 records text files with the line endings JupyterLab saves them with, so a CRLF file
+  replays to each save. Left: measure notification speed on a Data 100 server.
 - **Decided 2026-12-27 (option B, with the monorepo owner):** a file open in a JupyterLab tab is
   not reloaded when it changes on disk, so its change is recorded when the tab takes the disk
   version: Revert, Overwrite, or closing the tab without saving. The exact event sequences are in
