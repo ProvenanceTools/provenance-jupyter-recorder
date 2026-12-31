@@ -1,5 +1,8 @@
 [build-system]
-requires = ["hatchling>=1.27.0", "jupyterlab>=4.4.0,<5", "hatch-jupyter-builder>=0.9.1"]
+# Build-time only, and exact: the JupyterLab that builds the extension sets the minimum version
+# it declares, and it refuses an older @jupyterlab/builder (README, "Which JupyterLab we build
+# against"). Which JupyterLab it runs in is not limited.
+requires = ["hatchling>=1.27.0", "jupyterlab==4.4.5", "hatch-jupyter-builder>=0.9.1"]
 build-backend = "hatchling.build"
 
 [project]
