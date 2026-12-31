@@ -4,8 +4,9 @@
  * The plugin has no settings, so it has no settings schema: students get no knobs to change.
  * On start it activates recording for every verified assignment folder
  * under the server root, records edits, cursor moves and selections in notebooks and text files
- * in those folders, records window focus changes and the installed extensions, shows a
- * "Provenance: recording" status item, and ends the sessions when the page closes.
+ * in those folders, records window focus changes, terminals opened in those folders and the
+ * installed extensions, shows a "Provenance: recording" status item, and ends the sessions when
+ * the page closes.
  *
  * If a session's log cannot be saved, it goes into degraded mode, as in VS Code: the status item
  * says so and the student gets one dismissible warning.
@@ -34,6 +35,7 @@ import { keystrokeTimer, timingRequested } from './recorder/perf/keystroke-timin
 import { connectFocus } from './recorder/wiring/focus-wiring';
 import { connectJupyterDocuments, type Disposable } from './recorder/wiring/jupyter-documents';
 import { startExtensionSnapshot } from './recorder/wiring/snapshot-wiring';
+import { connectTerminals } from './recorder/wiring/terminal-wiring';
 
 export const PLUGIN_ID = 'provjup:plugin';
 
@@ -140,6 +142,16 @@ async function start(
     sessions: () => outcome.registry.all(),
   });
 
+  // Only when the server has terminals enabled.
+  const terminals = app.serviceManager.terminals.isAvailable()
+    ? connectTerminals({
+        terminals: app.serviceManager.terminals,
+        facts: () => server.terminals(),
+        sessions: () => outcome.registry.all(),
+        onProblem: (message) => console.warn(`${PLUGIN_ID}: could not list terminals: ${message}`),
+      })
+    : undefined;
+
   // Fetched in the background so recording never waits for it.
   let closed = false;
   let snapshot: Disposable | undefined;
@@ -164,6 +176,7 @@ async function start(
     closed = true;
     status?.dispose();
     snapshot?.dispose();
+    terminals?.dispose();
     focus.dispose();
     documents.dispose();
     void outcome.registry.endAll('page_closed');
