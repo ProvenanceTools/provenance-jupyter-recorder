@@ -402,6 +402,19 @@ and show a "Provenance: recording" status item.
   JupyterLab's status-bar styling and theme variables; `style/` was removed (#53) and comes back only
   if the item truly needs CSS.
 - VS Code: `failure/disk-full-handler.ts`, `activation/status-bar.ts`.
+- **Decided 2026-12-02:**
+  1. **Status item:** "Provenance: recording"; "Provenance: not recording (collaboration on)"
+     when 5.4 refuses a document; "Provenance: recording, not saving" when degraded. Shown only
+     while something is recorded, as in VS Code. Uses `@lumino/widgets` (approved, pinned to
+     JupyterLab 4.4.5's 2.7.1).
+  2. **Notice:** as in VS Code, one dismissible warning when recording becomes degraded.
+  3. **Degraded mode:** as in VS Code (`disk-full-handler.ts`): keep only the critical event
+     kinds in a 256-entry ring, drop the rest, emit `recorder.degraded`, no recovery until a
+     reload. **One difference JupyterLab forces:** VS Code degrades on the first write error,
+     which on a local disk means the disk is full. Here writes go over HTTP and brief failures are
+     normal (a server restart, a network blip), and the writer already retries without losing
+     anything. So degraded mode starts when the server reports the disk is full, or when unwritten
+     log data passes a memory cap.
 
 **7.8 Remove the seal-command stubs.** Delete `src/recorder/commands/seal.ts`,
 `seal-selector.ts`, `bundle-orphan-guard.ts`, `provjup/api/seal.py` and their test stubs. There
