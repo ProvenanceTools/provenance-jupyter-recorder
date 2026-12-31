@@ -81,6 +81,22 @@ def test_watches_a_folder_once_and_reports_its_batches(tmp_path: Path) -> None:
     assert made[0].stopped
 
 
+def test_covers_a_watched_folder_and_what_is_inside_it(tmp_path: Path) -> None:
+    (tmp_path / "hw1" / "src").mkdir(parents=True)
+    (tmp_path / "hw10").mkdir()
+    service, _ = _service(tmp_path, [])
+    loop = asyncio.new_event_loop()
+    try:
+        assert service.covers(tmp_path / "hw1") is False
+        assert service.watch("hw1", loop) is None
+    finally:
+        loop.close()
+    assert service.covers(tmp_path / "hw1") is True
+    assert service.covers(tmp_path / "hw1" / "src") is True
+    assert service.covers(tmp_path / "hw10") is False
+    assert service.covers(tmp_path) is False
+
+
 def test_the_server_root_itself_is_reported_as_empty(tmp_path: Path) -> None:
     emitted: list[dict[str, Any]] = []
     service, made = _service(tmp_path, emitted)

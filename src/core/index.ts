@@ -58,6 +58,7 @@ export type {
   FocusChangePayload,
   ExtSnapshotPayload,
   TerminalOpenPayload,
+  TerminalCommandPayload,
   Position,
   Range,
   Manifest,

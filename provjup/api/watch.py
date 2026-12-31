@@ -118,6 +118,11 @@ class WatchService:
         self._watchers[resolved] = watcher
         return None
 
+    def covers(self, path: Path) -> bool:
+        """True when `path` is a watched folder or inside one. Links are resolved first."""
+        resolved = Path(os.path.realpath(path))
+        return any(root == resolved or root in resolved.parents for root in self._watchers)
+
     def stop(self) -> None:
         watchers, self._watchers = self._watchers, {}
         for watcher in watchers.values():

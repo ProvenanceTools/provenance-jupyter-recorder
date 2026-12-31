@@ -152,3 +152,52 @@ describe('FileWiring: a change on disk while the file is open (Task 6.4)', () =>
     expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.change', 'doc.save', 'doc.close']);
   });
 });
+
+describe('FileWiring: a file with Windows line endings', () => {
+  // JupyterLab's tab holds `\n`; the disk, and so the log, holds `\r\n`.
+  it('records the file as saved, so its edits replay to the hash of each save', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x = 1\n', '\r\n');
+    wiring.sourceChanged('a.py', [{ retain: 6 }, { insert: 'y\nz' }], 'x = 1\ny\nz');
+    wiring.saved('a.py', 'x = 1\r\ny\r\nz');
+    expect(entries[0]!.data).toMatchObject({
+      sha256: sha256Hex('x = 1\r\n'),
+      content: 'x = 1\r\n',
+    });
+    expect(replay(entries)).toBe('x = 1\r\ny\r\nz');
+    expect(saveChecks(entries, 'a.py', sha256Hex)).toEqual([true]);
+  });
+
+  it('treats an unchanged disk as unchanged before the first save', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x\ny\n', '\r\n');
+    wiring.diskChanged('a.py', 'x\r\ny\r\n');
+    wiring.closed('a.py');
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.close']);
+  });
+
+  it('remembers the file as saved for comparing with the disk after it closes', () => {
+    const expected = new ExpectedContentRegistry({ track: ['a.py'], ignore: [], attachments: [] });
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new FileWiring(host, expected);
+    wiring.opened('a.py', 'x\n', '\r\n');
+    wiring.closed('a.py');
+    expect(expected.get('a.py')?.content).toBe('x\r\n');
+  });
+
+  it('records a revert from the disk with the ending it loaded, as the disk has it', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x\n', '\r\n');
+    wiring.diskChanged('a.py', 'y\ny\n');
+    expect(wiring.reverted('a.py', [{ delete: 2 }, { insert: 'y\ny\n' }], 'y\ny\n', null)).toBe(
+      true,
+    );
+    expect(entries[1]!.data).toMatchObject({
+      old_hash: sha256Hex('x\r\n'),
+      new_hash: sha256Hex('y\ny\n'),
+      new_content: 'y\ny\n',
+    });
+    wiring.saved('a.py', 'y\ny\n');
+    expect(saveChecks(entries, 'a.py', sha256Hex)).toEqual([true]);
+  });
+});
