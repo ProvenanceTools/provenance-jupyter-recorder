@@ -26,9 +26,16 @@ def test_reports_shell_and_folder_relative_to_the_root(tmp_path: Path) -> None:
         "1": _terminal(["/bin/zsh"], str(tmp_path)),
     }
     assert terminal_facts(terminals, tmp_path) == [
-        {"name": "1", "shell": "/bin/zsh", "cwd": ""},
-        {"name": "2", "shell": "/bin/bash", "cwd": "data100/hw1"},
+        {"name": "1", "shell": "/bin/zsh", "cwd": "", "shell_integration": False},
+        {"name": "2", "shell": "/bin/bash", "cwd": "data100/hw1", "shell_integration": False},
     ]
+
+
+def test_reports_which_terminals_the_server_integrated(tmp_path: Path) -> None:
+    integrated = _terminal(["/bin/bash", "--init-file", "provjup.bash", "-i"], str(tmp_path))
+    integrated.provjup_shell_integration = True
+    terminals = {"1": integrated, "2": _terminal(["/bin/zsh"], str(tmp_path))}
+    assert [f["shell_integration"] for f in terminal_facts(terminals, tmp_path)] == [True, False]
 
 
 def test_unknown_or_outside_folders_are_null(tmp_path: Path) -> None:
@@ -68,7 +75,7 @@ def _get(settings: dict[str, Any], root: Path) -> Any:
 def test_the_route_reads_the_server_terminal_manager(tmp_path: Path) -> None:
     manager = SimpleNamespace(terminals={"1": _terminal(["/bin/bash"], str(tmp_path))})
     assert _get({"terminal_manager": manager}, tmp_path) == {
-        "terminals": [{"name": "1", "shell": "/bin/bash", "cwd": ""}]
+        "terminals": [{"name": "1", "shell": "/bin/bash", "cwd": "", "shell_integration": False}]
     }
 
 
