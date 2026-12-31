@@ -2,7 +2,8 @@
 
 Request body: {"dir": str, "file": str, "offset": int, "data": str}
 Responses: 200 {"size": n}; 409 {"size": n} when the file is not at `offset`;
-400 {"error": reason} for a refused path or a malformed request.
+400 {"error": reason} for a refused path or a malformed request;
+500 {"error": reason, "disk_full": bool} when the disk write fails.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from jupyter_server.base.handlers import APIHandler
 
 from ..fs.paths import Rejected
 from ..fs.slog_append import Appended, OffsetMismatch, append_to_slog
+from .write_errors import write_error_body
 
 
 def parse_append(body: bytes) -> tuple[str, str, int, bytes] | Rejected:
@@ -48,7 +50,12 @@ class LogAppendHandler(APIHandler):
             self.set_status(400)
             self.finish(json.dumps({"error": request.reason}))
             return
-        result = append_to_slog(self.root, *request)
+        try:
+            result = append_to_slog(self.root, *request)
+        except OSError as error:
+            self.set_status(500)
+            self.finish(json.dumps(write_error_body(error)))
+            return
         if isinstance(result, Rejected):
             self.set_status(400)
             self.finish(json.dumps({"error": result.reason}))

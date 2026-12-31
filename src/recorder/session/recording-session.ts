@@ -8,6 +8,9 @@
  * identity (Task 8), chain recovery and the rolling seal (Task 7), and the remaining signal
  * wiring (Task 6).
  *
+ * If the log cannot be saved, the session goes into degraded mode (7.7, `failure/`): from then
+ * on only critical events are kept, in memory, as in VS Code.
+ *
  * The session private key is kept in memory, and persisted only encrypted, in `.slog.meta`,
  * under a key derived from the manifest signature (VS Code step 4b).
  */
@@ -18,7 +21,16 @@ import { resolveVerifiedCapturePolicy } from '../activation/manifest-loader';
 import type { FileWriteProblem } from '../io/atomic-write';
 import { MetaWriter } from '../io/meta-writer';
 import type { HostFacts, ProvjupServer } from '../io/server-client';
-import { SessionWriter, type Timers, type WriterProblem } from '../io/session-writer';
+import {
+  browserTimers,
+  SessionWriter,
+  type Timers,
+  type WriterProblem,
+} from '../io/session-writer';
+import { PasteCorrelator } from '../events/paste-correlator';
+import { startPasteReconciler } from '../events/paste-reconciler';
+import { pasteRoutedEmit } from '../wiring/paste-assembly';
+import { DegradedMode, degradeReason, type DegradeReason } from '../failure/disk-full-handler';
 import { FileWiring } from '../wiring/file-editor-wiring';
 import { NotebookWiring } from '../wiring/notebook-wiring';
 import { checkpointCadence } from './checkpoint-cadence';
@@ -44,6 +56,8 @@ export interface StartSessionDeps {
   onProblem?: (problem: SessionProblem) => void;
   /** Runs checkpoint signing on a later macrotask. Default: `setTimeout(fn, 0)`. */
   deferCheckpoint?: (fn: () => void) => void;
+  /** Told once if this session goes into degraded mode. */
+  onDegraded?: (reason: DegradeReason) => void;
 }
 
 export interface RecordingSession {
@@ -60,6 +74,10 @@ export interface RecordingSession {
   readonly notebooks: NotebookWiring;
   /** Plain text file edits for files in this assignment. */
   readonly files: FileWiring;
+  /** True once the log cannot be saved and only critical events are kept. */
+  readonly degraded: boolean;
+  /** Paste signals for this assignment's documents; every doc.change is decided here. */
+  readonly paste: PasteCorrelator;
   /** Emit session.end and write everything still buffered. Idempotent. */
   end(reason: string): Promise<void>;
 }
@@ -89,7 +107,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     file: slogFileName(sessionId),
     clock: deps.clock,
     ...(deps.timers !== undefined ? { timers: deps.timers } : {}),
-    ...(deps.onProblem !== undefined ? { onProblem: deps.onProblem } : {}),
+    onProblem: (problem) => {
+      deps.onProblem?.(problem);
+      const reason = degradeReason(problem, writer.unwrittenBytes);
+      if (reason !== null) degraded.enter(reason);
+    },
   });
 
   // VS Code step 4b: the private key, encrypted under the manifest signature, so it cannot be
@@ -116,11 +138,23 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     ...(deps.deferCheckpoint !== undefined ? { defer: deps.deferCheckpoint } : {}),
   });
 
+  const degraded = new DegradedMode({
+    onDegraded: (reason) => {
+      host.emit('recorder.degraded', { reason });
+      deps.onDegraded?.(reason);
+    },
+  });
+
   const host = createSessionHost({
     sessionId,
     clock: deps.clock,
     capturePolicy,
     onEntry: (entry) => {
+      // As in VS Code: once degraded, critical entries go to the in-memory ring, the rest drop.
+      if (degraded.degraded) {
+        degraded.enqueue(entry);
+        return;
+      }
       writer.append(entry);
       if (cadence.entryWritten()) checkpoints.schedule(entry.seq, entry.hash);
     },
@@ -134,8 +168,17 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // Document events that arrive after the session ended (a late signal while the page
   // closes) are dropped instead of reaching a disposed writer.
   const emitWhileOpen: SessionHost['emit'] = (kind, data) => (ended ? null : host.emit(kind, data));
-  const notebooks = new NotebookWiring({ emit: emitWhileOpen });
-  const files = new FileWiring({ emit: emitWhileOpen });
+  // Every edit goes through the paste correlator: a paste is recorded as exactly one event.
+  const paste = new PasteCorrelator(() => deps.clock.now());
+  const reconciler = startPasteReconciler({
+    timers: deps.timers ?? browserTimers,
+    emit: (data) => emitWhileOpen('paste.anomaly', data),
+    getInterceptedCount: () => paste.interceptedCount,
+    getLargeInsertCount: () => paste.largeInsertCount,
+  });
+  const emitDocument = pasteRoutedEmit(emitWhileOpen, paste);
+  const notebooks = new NotebookWiring({ emit: emitDocument });
+  const files = new FileWiring({ emit: emitDocument });
 
   return {
     root: deps.root,
@@ -145,11 +188,16 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     writer,
     meta,
     checkpoints,
+    get degraded(): boolean {
+      return degraded.degraded;
+    },
     notebooks,
     files,
+    paste,
     async end(reason: string): Promise<void> {
       if (ended) return;
       ended = true;
+      reconciler.dispose();
       host.emit('session.end', { reason });
       await writer.dispose();
       // As in VS Code: the last checkpoint lands in the meta before the meta writer closes.
