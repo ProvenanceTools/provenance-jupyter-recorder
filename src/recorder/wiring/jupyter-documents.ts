@@ -26,10 +26,14 @@
  * checkpoint), the replacement is recorded as one fs.external_change, not as a doc.change, and
  * the save that a dialog Revert finishes is not recorded: nothing was written
  * (`watch/reload-checker.ts`, Task 6.4).
+ *
+ * A text file is recorded with the line endings JupyterLab saves it with, read from its context
+ * when it loads and when it reverts (`events/line-endings.ts`).
  */
 
 import type { CellType, CellSource } from '../../notebook/text-view';
 import { normalizeDelta } from '../events/doc-events';
+import { lineEndingOf } from '../events/line-endings';
 import { untimed, type TimeKeystroke } from '../perf/keystroke-timing';
 import type { RecordingSession } from '../session/recording-session';
 import { routePath, type Route } from '../session/session-router';
@@ -252,7 +256,7 @@ function recordFile(
   const wiring = route.session.files;
   const initial = shared.getSource();
   if (typeof initial !== 'string') return null;
-  wiring.opened(route.path, initial);
+  wiring.opened(route.path, initial, lineEndingOf(context));
   const reverts = trackReverts(context);
 
   const onChanged = (_: unknown, change: unknown): void => {
@@ -262,7 +266,9 @@ function recordFile(
       const current = shared.getSource();
       if (typeof current !== 'string') return;
       const ops = normalizeDelta(delta);
-      if (reverts.reverting && wiring.reverted(route.path, ops, current)) return;
+      if (reverts.reverting && wiring.reverted(route.path, ops, current, lineEndingOf(context))) {
+        return;
+      }
       wiring.sourceChanged(route.path, ops, current);
     });
   };

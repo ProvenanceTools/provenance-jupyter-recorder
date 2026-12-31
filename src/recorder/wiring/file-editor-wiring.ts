@@ -12,11 +12,20 @@
  * A change on disk while the file is open is held, and recorded when the tab takes the disk
  * version: when the tab reverts, at an Overwrite save, or when the tab closes (Task 6.4,
  * `watch/reload-checker.ts` and `watch/save-time-checker.ts`).
+ *
+ * The log records each file as JupyterLab saves it, with its own line endings, as VS Code does
+ * (`events/line-endings.ts`). The text held here stays the tab's, where JupyterLab's edits apply.
  */
 
 import { sha256Hex, type DocChangeDelta } from '../../core/index';
 import { applySourceOps, type SourceOp } from '../../notebook/cell-delta';
-import { docOpenPayload, textEditDeltas } from '../events/doc-events';
+import { docOpenPayload } from '../events/doc-events';
+import {
+  savedSelectionRange,
+  savedText,
+  savedTextDeltas,
+  type LineEnding,
+} from '../events/line-endings';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
 import {
@@ -28,8 +37,21 @@ import { rememberContent, type ExpectedContentRegistry } from '../watch/expected
 import { replacesAllText } from '../watch/reload-checker';
 import { recordSave } from '../watch/save-time-checker';
 
+interface OpenFile {
+  /** The tab's text, with JupyterLab's `\n` line endings. */
+  text: string;
+  /** The line ending JupyterLab saves the file with. */
+  ending: LineEnding;
+  disk: TabDiskState;
+}
+
+/** The file as the log records it: as JupyterLab saves it. */
+function recorded(file: OpenFile): string {
+  return savedText(file.text, file.ending);
+}
+
 export class FileWiring {
-  private readonly open = new Map<string, { text: string; disk: TabDiskState }>();
+  private readonly open = new Map<string, OpenFile>();
 
   constructor(
     private readonly host: Pick<SessionHost, 'emit'>,
@@ -40,11 +62,13 @@ export class FileWiring {
     return this.open.has(path);
   }
 
-  opened(path: string, text: string): void {
+  /** `ending`: the line ending JupyterLab loaded the file with, and saves it with. */
+  opened(path: string, text: string, ending: LineEnding = null): void {
     if (this.open.has(path)) return;
-    this.open.set(path, { text, disk: new TabDiskState(sha256Hex(text)) });
-    rememberContent(this.expected, path, text);
-    this.host.emit('doc.open', docOpenPayload(path, text));
+    const content = savedText(text, ending);
+    this.open.set(path, { text, ending, disk: new TabDiskState(sha256Hex(content)) });
+    rememberContent(this.expected, path, content);
+    this.host.emit('doc.open', docOpenPayload(path, content));
   }
 
   /**
@@ -65,40 +89,54 @@ export class FileWiring {
       if (currentText === undefined) return;
       effective = [{ delete: file.text.length }, { insert: currentText }];
     }
-    const deltas = textEditDeltas(file.text, effective);
+    const deltas = savedTextDeltas(file.text, effective, file.ending);
     file.text = applySourceOps(file.text, effective);
     this.emitChange(path, deltas);
   }
 
   /** The cursor or selection moved in the file's editor. */
   selectionChanged(path: string, selection: EditorSelection): void {
-    if (!this.open.has(path)) return;
-    this.host.emit('selection.change', selectionChangePayload(path, selection));
+    const file = this.open.get(path);
+    if (file === undefined) return;
+    this.host.emit('selection.change', {
+      ...selectionChangePayload(path, selection),
+      range: savedSelectionRange(file.text, selection, file.ending),
+    });
   }
 
   /**
-   * The file was saved. `savedText` is the file as written to disk, or `null` when it could not
+   * The file was saved. `saved` is the file as written to disk, or `null` when it could not
    * be read back. A save is always recorded, as in VS Code: an unreadable save carries the hash
    * of the text held here.
    */
-  saved(path: string, savedText: string | null): void {
+  saved(path: string, saved: string | null): void {
     const file = this.open.get(path);
     if (file === undefined) return;
-    const hash = sha256Hex(savedText ?? file.text);
-    recordSave(this.host, path, file.text, hash, file.disk, () => docOpenPayload(path, file.text));
+    const content = recorded(file);
+    const hash = sha256Hex(saved ?? content);
+    recordSave(this.host, path, content, hash, file.disk, () => docOpenPayload(path, content));
   }
 
   /**
    * A change while the tab reverts. If it replaces the whole text, it is the disk version
    * arriving: recorded as one fs.external_change from the tab's text, and `true` is returned.
    * Otherwise it is the student's edit, and the caller records it with `sourceChanged`.
+   * `ending` is the line ending JupyterLab loaded the disk version with.
    */
-  reverted(path: string, ops: readonly SourceOp[] | null, currentText: string): boolean {
+  reverted(
+    path: string,
+    ops: readonly SourceOp[] | null,
+    currentText: string,
+    ending?: LineEnding,
+  ): boolean {
     const file = this.open.get(path);
     if (file === undefined || !replacesAllText(file.text.length, ops)) return false;
-    const change = tabToDiskChange(path, file.text, { content: currentText });
+    const before = recorded(file);
     file.text = currentText;
-    file.disk.settled(sha256Hex(currentText));
+    if (ending !== undefined) file.ending = ending;
+    const after = recorded(file);
+    const change = tabToDiskChange(path, before, { content: after });
+    file.disk.settled(sha256Hex(after));
     if (change !== null) this.host.emit('fs.external_change', change);
     return true;
   }
@@ -112,9 +150,10 @@ export class FileWiring {
     const file = this.open.get(path);
     if (file === undefined) return;
     this.open.delete(path);
-    rememberContent(this.expected, path, file.text);
+    const content = recorded(file);
+    rememberContent(this.expected, path, content);
     this.host.emit('doc.close', { path });
-    recordDiskAfterClose(this.host, this.expected, path, file.text, file.disk);
+    recordDiskAfterClose(this.host, this.expected, path, content, file.disk);
   }
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {
