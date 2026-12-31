@@ -83,7 +83,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 8.4 | Identity and enrollment | L | 7.1 | Monorepo request 4 (wording) | #38 |
 | 8.5 | Extension snapshot | S | — | — | #39 |
 | 9.1 | End-to-end test in real JupyterLab | M | 7.4 | Dependency approval (Galata) | #40 |
-| 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, checked 2026-11-18 (build note open) |
+| 9.2 | Test on JupyterLab 4.4.5 | S | — | — | #41, done: built against 4.4.5 since 2026-12-02 |
 | 9.3 | Otter to Gradescope to `provgate` run | M | 7.4 | Course contact | #42 |
 | 9.4 | Data 100 image, then 101 and 102 | M | 9.1 | DataHub support answers | #43 |
 | 9.5 | Local Jupyter demo | S | 7.4 | — | #44 |
@@ -402,6 +402,19 @@ and show a "Provenance: recording" status item.
   JupyterLab's status-bar styling and theme variables; `style/` was removed (#53) and comes back only
   if the item truly needs CSS.
 - VS Code: `failure/disk-full-handler.ts`, `activation/status-bar.ts`.
+- **Decided 2026-12-02:**
+  1. **Status item:** "Provenance: recording"; "Provenance: not recording (collaboration on)"
+     when 5.4 refuses a document; "Provenance: recording, not saving" when degraded. Shown only
+     while something is recorded, as in VS Code. Uses `@lumino/widgets` (approved, pinned to
+     JupyterLab 4.4.5's 2.7.1).
+  2. **Notice:** as in VS Code, one dismissible warning when recording becomes degraded.
+  3. **Degraded mode:** as in VS Code (`disk-full-handler.ts`): keep only the critical event
+     kinds in a 256-entry ring, drop the rest, emit `recorder.degraded`, no recovery until a
+     reload. **One difference JupyterLab forces:** VS Code degrades on the first write error,
+     which on a local disk means the disk is full. Here writes go over HTTP and brief failures are
+     normal (a server restart, a network blip), and the writer already retries without losing
+     anything. So degraded mode starts when the server reports the disk is full, or when unwritten
+     log data passes a memory cap.
 
 **7.8 Remove the seal-command stubs.** Delete `src/recorder/commands/seal.ts`,
 `seal-selector.ts`, `bundle-orphan-guard.ts`, `provjup/api/seal.py` and their test stubs. There
@@ -412,6 +425,10 @@ is no Prepare Submission Bundle by decision.
 **8.1 Terminal commands.** `terminal.open` and `terminal.command` from JupyterLab terminals.
 `src/recorder/wiring/terminal-wiring.ts`, `events/terminal-payloads.ts` (stubs).
 VS Code: `wiring/terminal-wiring.ts`.
+- **Decided 2026-12-02:** `terminal.open` only, with `shell_integration: false`, and no
+  `terminal.command`, as VS Code records a terminal without shell integration. JupyterLab
+  terminals have no shell integration, and rebuilding commands from keystrokes would record
+  commands that never ran. Server-side shell integration is a possible later decision.
 
 **8.2 Git events.** The server reports raw git facts; the frontend builds `git.event`. Missing
 git is a degraded signal, never a crash. `provjup/git/probe.py`,
@@ -463,6 +480,9 @@ assignment end to end. Waits on DataHub support's answers.
 
 **9.5 Local Jupyter demo.** A signed sample assignment and short instructions for
 `pip install provjup` on a laptop. Checked on one OS and one JupyterLab version.
+- **Started 2026-12-02:** `docs/demo-otter.md` and `scripts/otter-export-check.mjs` demo and
+  check the Otter half: the logs reach the submission zip and replay to the zipped notebook. Still
+  to do: the seal (7.4), then the analyzer half of the demo.
 
 **9.6 Guides.** Student, staff, JupyterHub and release guides in `docs/`, written from what was
 built. The staff guide must cover: provisional seals, staff access to the identity file, the

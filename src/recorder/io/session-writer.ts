@@ -30,7 +30,8 @@ export const browserTimers: Timers = {
 };
 
 export type WriterProblem =
-  | { kind: 'write_failed'; message: string }
+  /** `diskFull`: the server said the disk or quota is full. */
+  | { kind: 'write_failed'; message: string; diskFull: boolean }
   /** The file is not where this writer left it; something else wrote to it. */
   | { kind: 'offset_lost'; expected: number; actual: number };
 
@@ -70,6 +71,11 @@ export class SessionWriter {
   /** Bytes known to be on disk. */
   get writtenBytes(): number {
     return this.offset;
+  }
+
+  /** Bytes held in memory, not yet written: waiting for a flush, or kept after a failed one. */
+  get unwrittenBytes(): number {
+    return this.bufferedBytes;
   }
 
   append(entry: HashedEnvelope): void {
@@ -118,7 +124,11 @@ export class SessionWriter {
       // Keep the lines, ahead of anything appended meanwhile, and retry on the next flush.
       this.buffer = [...lines, ...this.buffer];
       this.bufferedBytes += bytes;
-      onProblem?.({ kind: 'write_failed', message: result.message });
+      onProblem?.({
+        kind: 'write_failed',
+        message: result.message,
+        diskFull: result.diskFull === true,
+      });
     }
   }
 
