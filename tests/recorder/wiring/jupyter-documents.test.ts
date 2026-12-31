@@ -269,6 +269,25 @@ describe('connectJupyterDocuments: text files', () => {
     expect(kinds(await env.log(0))).toEqual(['session.start']);
   });
 
+  it('records a CRLF file with the line endings its context saves it with', async () => {
+    const env = await setup();
+    // JupyterLab's context loaded `x = 1\r\n` as `x = 1\n`, and remembers the ending.
+    const file = new FakeFile('x = 1\n');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    (context as unknown as { _lineEnding: string })._lineEnding = '\r\n';
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    file.edit([{ retain: 6 }, { insert: 'y = 2\n' }]);
+    env.saved.set('data100/hw1/util.py', 'x = 1\r\ny = 2\r\n');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'doc.change', 'doc.save']);
+    expect(replay(entries, 'util.py')).toBe('x = 1\r\ny = 2\r\n');
+    expect(saveChecks(entries, 'util.py', sha256Hex)).toEqual([true]);
+  });
+
   it('still records a save when reading the saved file fails', async () => {
     const env = await setup();
     const file = new FakeFile('x = 1\n');
