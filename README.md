@@ -279,7 +279,8 @@ helpers and a possible Windows bug in VS Code's `extension_hash`.
 1. `log-core`: `HostInfo.editor` gains `'jupyterlab'`. *(approved)*
 2. `log-core`: optional `view` field on `DocOpenPayload`; `ipynb-source-v1` projection
    function plus test vectors.
-3. `log-core`: signed bundle manifest gains the view sha256 per `.ipynb`.
+3. *Dropped 2026-12-04:* no view sha256 in the signed manifest. Check 8 computes the view hash
+   from the submitted bytes at ingest (request 1).
 4. `analysis-core`: check 8 compares view hashes for `view`-tagged paths.
    **Deploy before any Jupyter recorder ships**, or old analyzers will report false
    "edited outside the recording" mismatches.
