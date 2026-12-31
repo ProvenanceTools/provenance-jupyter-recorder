@@ -4,7 +4,7 @@ import type { DocChangePayload, HashedEnvelope } from '../../../src/core/index';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 import { FileWiring } from '../../../src/recorder/wiring/file-editor-wiring';
 import { ExpectedContentRegistry } from '../../../src/recorder/watch/expected-content';
-import { applyDeltas } from '../../support/replay';
+import { applyDeltas, saveChecks } from '../../support/replay';
 
 function setup() {
   const entries: HashedEnvelope[] = [];
@@ -105,5 +105,50 @@ describe('FileWiring and the expected content', () => {
     wiring.opened('other.py', 'x');
     wiring.closed('other.py');
     expect(expected.get('other.py')).toBeUndefined();
+  });
+});
+
+describe('FileWiring: a change on disk while the file is open (Task 6.4)', () => {
+  it('records Overwrite as the disk change, a re-anchoring doc.open and the save, which replay', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x = 1\n');
+    wiring.sourceChanged('a.py', [{ retain: 6 }, { insert: 'y' }], 'x = 1\ny');
+    wiring.diskChanged('a.py', 'from disk\n');
+    // Nothing is recorded until the tab takes the disk version.
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.change']);
+    wiring.saved('a.py', 'x = 1\ny');
+    expect(entries.map((e) => e.kind)).toEqual([
+      'doc.open',
+      'doc.change',
+      'fs.external_change',
+      'doc.open',
+      'doc.save',
+    ]);
+    expect(entries[2]!.data).toMatchObject({
+      old_hash: sha256Hex('x = 1\ny'),
+      new_hash: sha256Hex('from disk\n'),
+      new_content: 'from disk\n',
+    });
+    expect(entries[3]!.data).toMatchObject({ sha256: sha256Hex('x = 1\ny'), content: 'x = 1\ny' });
+    expect(saveChecks(entries, 'a.py', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a disk version the tab never took after doc.close', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x');
+    wiring.diskChanged('a.py', 'y');
+    wiring.closed('a.py');
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.close', 'fs.external_change']);
+    expect(entries[2]!.data).toMatchObject({ old_hash: sha256Hex('x'), new_hash: sha256Hex('y') });
+  });
+
+  it('ignores the echo of its own save', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('a.py', 'x');
+    wiring.sourceChanged('a.py', [{ retain: 1 }, { insert: 'y' }], 'xy');
+    wiring.saved('a.py', 'xy');
+    wiring.diskChanged('a.py', 'xy');
+    wiring.closed('a.py');
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.change', 'doc.save', 'doc.close']);
   });
 });

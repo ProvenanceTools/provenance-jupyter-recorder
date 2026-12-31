@@ -44,18 +44,22 @@ const VIEW = (source: string): string => textView([{ id: 'c1', cell_type: 'code'
 interface FakeSession extends WatchedSession {
   readonly emitted: { kind: string; data: FsExternalChangePayload }[];
   readonly open: Set<string>;
+  readonly handedToTab: [string, string | null][];
 }
 
 function session(root: string, scope: ResolvedScope = SCOPE): FakeSession {
   const emitted: FakeSession['emitted'] = [];
   const open = new Set<string>();
+  const handedToTab: [string, string | null][] = [];
   return {
     root,
     scope,
     expected: new ExpectedContentRegistry(scope),
     emitted,
     open,
+    handedToTab,
     isOpen: (path) => open.has(path),
+    diskChangedWhileOpen: (path, content) => handedToTab.push([path, content]),
     host: {
       emit: (kind, data) => {
         emitted.push({ kind, data: data as FsExternalChangePayload });
@@ -297,10 +301,31 @@ describe('connectFsWatcher', () => {
     expect(s.emitted.map((e) => e.data.path)).toEqual(['src/a.py', 'src/b.py']);
   });
 
-  it('leaves a file open in a tab alone, before and after reading it', async () => {
+  it('hands a change to a file open in a tab to the tab, recording nothing itself', async () => {
     const s = session('');
     rememberContent(s.expected, 'src/x.py', 'old');
     s.open.add('src/x.py');
+    s.open.add('nb.ipynb');
+    const { stream } = setup(
+      [s],
+      new Map([
+        ['src/x.py', 'new'],
+        ['nb.ipynb', NOTEBOOK('b = 1')],
+      ]),
+    );
+    stream.emit(batch('', file('src/x.py'), file('nb.ipynb'), file('src/x.py', 'delete')));
+    await settle();
+    expect(s.emitted).toEqual([]);
+    expect(s.handedToTab).toEqual([
+      ['src/x.py', 'new'],
+      ['nb.ipynb', VIEW('b = 1')],
+      ['src/x.py', null],
+    ]);
+  });
+
+  it('decides between tab and log once the file is read, as the tab may open or close meanwhile', async () => {
+    const s = session('');
+    rememberContent(s.expected, 'src/x.py', 'old');
     const stream = new FakeSignal<unknown>();
     let finishRead: (text: string) => void = () => undefined;
     connectFsWatcher({
@@ -311,16 +336,11 @@ describe('connectFsWatcher', () => {
     });
     stream.emit(batch('', file('src/x.py')));
     await settle();
-    expect(s.emitted).toEqual([]);
-
-    // Opened while the read was in flight: the tab's doc.open records it instead.
-    s.open.delete('src/x.py');
-    stream.emit(batch('', file('src/x.py')));
-    await settle();
     s.open.add('src/x.py');
     finishRead('new');
     await settle();
     expect(s.emitted).toEqual([]);
+    expect(s.handedToTab).toEqual([['src/x.py', 'new']]);
   });
 
   it.each([

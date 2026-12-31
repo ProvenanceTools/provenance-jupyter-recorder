@@ -8,17 +8,22 @@
  *
  * `expected`, when given, is told the text each file opens and closes with, so a change on disk
  * after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
+ *
+ * A change on disk while the file is open is held, and recorded when the tab takes the disk
+ * version: at an Overwrite save, or when the tab closes (Task 6.4, `watch/save-time-checker.ts`).
  */
 
-import type { DocChangeDelta } from '../../core/index';
+import { sha256Hex, type DocChangeDelta } from '../../core/index';
 import { applySourceOps, type SourceOp } from '../../notebook/cell-delta';
-import { docOpenPayload, docSavePayload, textEditDeltas } from '../events/doc-events';
+import { docOpenPayload, textEditDeltas } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
+import { recordDiskAfterClose, TabDiskState } from '../watch/external-change-coordinator';
 import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
+import { recordSave } from '../watch/save-time-checker';
 
 export class FileWiring {
-  private readonly open = new Map<string, { text: string }>();
+  private readonly open = new Map<string, { text: string; disk: TabDiskState }>();
 
   constructor(
     private readonly host: Pick<SessionHost, 'emit'>,
@@ -31,7 +36,7 @@ export class FileWiring {
 
   opened(path: string, text: string): void {
     if (this.open.has(path)) return;
-    this.open.set(path, { text });
+    this.open.set(path, { text, disk: new TabDiskState(sha256Hex(text)) });
     rememberContent(this.expected, path, text);
     this.host.emit('doc.open', docOpenPayload(path, text));
   }
@@ -73,7 +78,13 @@ export class FileWiring {
   saved(path: string, savedText: string | null): void {
     const file = this.open.get(path);
     if (file === undefined) return;
-    this.host.emit('doc.save', docSavePayload(path, savedText ?? file.text));
+    const hash = sha256Hex(savedText ?? file.text);
+    recordSave(this.host, path, file.text, hash, file.disk, () => docOpenPayload(path, file.text));
+  }
+
+  /** The watcher found the file changed on disk while open: `text`, or `null` if deleted. */
+  diskChanged(path: string, text: string | null): void {
+    this.open.get(path)?.disk.saw({ content: text });
   }
 
   closed(path: string): void {
@@ -82,6 +93,7 @@ export class FileWiring {
     this.open.delete(path);
     rememberContent(this.expected, path, file.text);
     this.host.emit('doc.close', { path });
+    recordDiskAfterClose(this.host, this.expected, path, file.text, file.disk);
   }
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {

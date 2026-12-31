@@ -85,6 +85,8 @@ export interface RecordingSession {
   readonly expected: ExpectedContentRegistry;
   /** True while the assignment-relative path is open in a tab. */
   isOpen(path: string): boolean;
+  /** A change on disk to a file open in a tab, held by its wiring until the tab takes it. */
+  diskChangedWhileOpen(path: string, content: string | null): void;
   /** Emit session.end and write everything still buffered. Idempotent. */
   end(reason: string): Promise<void>;
 }
@@ -207,6 +209,10 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     scope,
     expected,
     isOpen: (path) => notebooks.isOpen(path) || files.isOpen(path),
+    diskChangedWhileOpen: (path, content) => {
+      notebooks.diskChanged(path, content);
+      files.diskChanged(path, content);
+    },
     async end(reason: string): Promise<void> {
       if (ended) return;
       ended = true;
