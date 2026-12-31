@@ -25,7 +25,8 @@ export interface HostFacts {
 export type AppendResult =
   | { kind: 'ok'; size: number }
   | { kind: 'offset_mismatch'; size: number }
-  | { kind: 'error'; message: string };
+  /** `diskFull`: the server said the disk or quota is full (`provjup/api/write_errors.py`). */
+  | { kind: 'error'; message: string; diskFull?: boolean };
 
 export type FetchResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -41,6 +42,33 @@ export interface ProvjupServer {
   hostFacts(): Promise<FetchResult<HostFacts>>;
   /** The installed labextensions and server extensions, with versions. */
   extensions(): Promise<FetchResult<ExtensionInventory>>;
+  /** The server's open terminals: shell and working folder (`GET /provjup/terminals`). */
+  terminals(): Promise<FetchResult<TerminalFact[]>>;
+}
+
+export interface TerminalFact {
+  name: string;
+  shell: string;
+  /** Relative to the server root, `''` for the root; `null` if unknown or outside it. */
+  cwd: string | null;
+}
+
+/** Checks the shape of `GET /provjup/terminals`, as the server is outside this bundle. */
+export function isTerminalFacts(value: unknown): value is { terminals: TerminalFact[] } {
+  if (typeof value !== 'object' || value === null) return false;
+  const list = (value as { terminals?: unknown }).terminals;
+  return (
+    Array.isArray(list) &&
+    list.every((t: unknown) => {
+      if (typeof t !== 'object' || t === null) return false;
+      const { name, shell, cwd } = t as Record<string, unknown>;
+      return (
+        typeof name === 'string' &&
+        typeof shell === 'string' &&
+        (typeof cwd === 'string' || cwd === null)
+      );
+    })
+  );
 }
 
 function isManifestFile(value: unknown): value is ManifestFile {
@@ -109,7 +137,9 @@ export class ServerClient implements ProvjupServer {
       return { kind: 'offset_mismatch', size };
     const message =
       typeof parsed?.['error'] === 'string' ? parsed['error'] : `HTTP ${response.status}`;
-    return { kind: 'error', message };
+    return parsed?.['disk_full'] === true
+      ? { kind: 'error', message, diskFull: true }
+      : { kind: 'error', message };
   }
 
   async writeFile(dir: string, file: string, data: string): Promise<WriteResult> {
@@ -137,6 +167,14 @@ export class ServerClient implements ProvjupServer {
     return isHostFacts(body.value)
       ? { ok: true, value: body.value }
       : { ok: false, message: 'malformed host response' };
+  }
+
+  async terminals(): Promise<FetchResult<TerminalFact[]>> {
+    const body = await this.request('terminals', { method: 'GET' });
+    if (!body.ok) return body;
+    return isTerminalFacts(body.value)
+      ? { ok: true, value: body.value.terminals }
+      : { ok: false, message: 'malformed terminals response' };
   }
 
   /** Starts the server reporting disk changes under `root` on the event stream. */

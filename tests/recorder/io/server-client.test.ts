@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isInventory } from '../../../src/recorder/io/server-client';
+import { isInventory, isTerminalFacts } from '../../../src/recorder/io/server-client';
 
 describe('isInventory', () => {
   it('accepts the server extension inventory', () => {
@@ -27,5 +27,28 @@ describe('isInventory', () => {
     ['a non-string name', { lab: [{ name: 1, version: '1' }], server: [] }],
   ])('rejects %s', (_label, value) => {
     expect(isInventory(value)).toBe(false);
+  });
+});
+
+describe('isTerminalFacts', () => {
+  it('accepts the terminal list, with a known or unknown folder', () => {
+    expect(
+      isTerminalFacts({
+        terminals: [
+          { name: '1', shell: '/bin/bash', cwd: 'hw1' },
+          { name: '2', shell: 'unknown', cwd: null },
+        ],
+      }),
+    ).toBe(true);
+    expect(isTerminalFacts({ terminals: [] })).toBe(true);
+  });
+
+  it.each([
+    ['not an object', null],
+    ['no list', {}],
+    ['a missing folder field', { terminals: [{ name: '1', shell: 'bash' }] }],
+    ['a numeric name', { terminals: [{ name: 1, shell: 'bash', cwd: null }] }],
+  ])('rejects %s', (_label, value) => {
+    expect(isTerminalFacts(value)).toBe(false);
   });
 });
