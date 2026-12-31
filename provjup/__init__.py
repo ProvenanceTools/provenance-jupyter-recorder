@@ -28,6 +28,7 @@ def _load_jupyter_server_extension(server_app: Any) -> None:
     from jupyter_core.paths import jupyter_path
 
     from .api.routes import setup_handlers
+    from .api.watch import SCHEMA, SCHEMA_ID, WatchService
     from .extension.inventory import (
         LabExtension,
         ServerExtension,
@@ -40,5 +41,17 @@ def _load_jupyter_server_extension(server_app: Any) -> None:
         lab = lab_extensions(Path(p) for p in jupyter_path("labextensions"))
         return lab, server_extensions(server_app.extension_manager.extensions)
 
-    setup_handlers(server_app.web_app, server_app.root_dir, inventory)
+    server_app.event_logger.register_event_schema(SCHEMA)
+    watch = WatchService(
+        Path(server_app.root_dir),
+        lambda data: server_app.event_logger.emit(schema_id=SCHEMA_ID, data=data),
+    )
+    server_app.web_app.settings["provjup_watch"] = watch
+    setup_handlers(server_app.web_app, server_app.root_dir, inventory, watch)
     server_app.log.info("provjup: server extension loaded")
+
+
+def _unload_jupyter_server_extension(server_app: Any) -> None:
+    watch = server_app.web_app.settings.pop("provjup_watch", None)
+    if watch is not None:
+        watch.stop()

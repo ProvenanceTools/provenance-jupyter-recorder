@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -11,6 +12,7 @@ from jupyter_server.base.handlers import APIHandler
 from tornado.httputil import HTTPHeaders, HTTPServerRequest, RequestStartLine
 
 from provjup.api.routes import host_facts, setup_handlers
+from provjup.api.watch import WatchService
 
 
 def test_host_facts_are_non_empty_strings() -> None:
@@ -30,7 +32,7 @@ class _FakeWebApp:
 
 def _registered_routes() -> list[tuple[Any, ...]]:
     app = _FakeWebApp()
-    setup_handlers(app, "/srv", lambda: ([], []))
+    setup_handlers(app, "/srv", lambda: ([], []), WatchService(Path("/srv"), lambda _: None))
     return app.routes
 
 

@@ -19,6 +19,7 @@ from .extension import ExtensionsHandler
 from .files import FileWriteHandler, ManifestsHandler
 from .log import LogAppendHandler
 from .terminals import TerminalsHandler
+from .watch import WatchHandler, WatchService
 
 Inventory = Callable[[], tuple[list[LabExtension], list[ServerExtension]]]
 
@@ -41,7 +42,7 @@ class HostHandler(APIHandler):
         self.finish(json.dumps(host_facts()))
 
 
-def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory) -> None:
+def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory, watch: WatchService) -> None:
     base = url_path_join(web_app.settings["base_url"], "provjup")
     root = {"root": Path(root_dir)}
     web_app.add_handlers(
@@ -53,5 +54,6 @@ def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory) -> None:
             (url_path_join(base, "host"), HostHandler),
             (url_path_join(base, "extensions"), ExtensionsHandler, {"inventory": inventory}),
             (url_path_join(base, "terminals"), TerminalsHandler, root),
+            (url_path_join(base, "watch"), WatchHandler, {"service": watch}),
         ],
     )
