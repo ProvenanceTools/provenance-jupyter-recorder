@@ -326,6 +326,9 @@ In JupyterLab, the browser console reports which assignment folders are being re
 After changing the frontend, run `npm run build` and reload the page. Python checks:
 `pytest`, `ruff check provjup tests/server` and `mypy`.
 
+To check that the logs reach an Otter submission zip, or to demo it, see
+[`docs/demo-otter.md`](docs/demo-otter.md) and `scripts/otter-export-check.mjs`.
+
 Before a release, check the keystroke budget in a real JupyterLab: `npm run build`, then
 `node scripts/browser-keystroke-check.mjs --large` with `JUPYTER` set to the environment's
 `jupyter`. It types real keystrokes in headless Chrome, fails if any handler's p99 is over

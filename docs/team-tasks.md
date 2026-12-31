@@ -463,6 +463,9 @@ assignment end to end. Waits on DataHub support's answers.
 
 **9.5 Local Jupyter demo.** A signed sample assignment and short instructions for
 `pip install provjup` on a laptop. Checked on one OS and one JupyterLab version.
+- **Started 2026-12-02:** `docs/demo-otter.md` and `scripts/otter-export-check.mjs` demo and
+  check the Otter half: the logs reach the submission zip and replay to the zipped notebook. Still
+  to do: the seal (7.4), then the analyzer half of the demo.
 
 **9.6 Guides.** Student, staff, JupyterHub and release guides in `docs/`, written from what was
 built. The staff guide must cover: provisional seals, staff access to the identity file, the
