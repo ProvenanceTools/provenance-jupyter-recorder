@@ -107,6 +107,11 @@ export class FakeFile implements SharedFileLike {
     this.source = apply(this.source, delta);
     this.changed.emit({ sourceChange: delta });
   }
+
+  /** Replace all the text in one change, as JupyterLab's `setSource` does when it loads. */
+  setSource(text: string): void {
+    this.edit([{ insert: text }, { delete: this.source.length }]);
+  }
 }
 
 /** A model's `selections` map, as a code editor with focus updates it. */
@@ -169,6 +174,8 @@ export class FakeContext<M> implements DocumentContextLike<M> {
     selections?: FakeSelections;
   };
   private resolveReady!: () => void;
+  /** What `revert` loads into the model, as JupyterLab's does after reading the disk. */
+  loadsOnRevert: () => void = () => undefined;
 
   constructor(
     public path: string,
@@ -187,6 +194,13 @@ export class FakeContext<M> implements DocumentContextLike<M> {
     this.path = path;
     this.pathChanged.emit(path);
   }
+
+  /** As `Context.revert`: an own property, so the recorder can wrap it. */
+  revert = async (): Promise<void> => {
+    await this.ready;
+    await Promise.resolve(); // the read from disk
+    this.loadsOnRevert();
+  };
 }
 
 export class FakeWidget<M> implements DocumentWidgetLike<M> {

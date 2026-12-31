@@ -18,7 +18,8 @@
  * disk after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
  *
  * A change on disk while the notebook is open is held, and recorded when the tab takes the disk
- * version: at an Overwrite save, or when the tab closes (Task 6.4, `watch/save-time-checker.ts`).
+ * version: when the tab reverts, at an Overwrite save, or when the tab closes (Task 6.4,
+ * `watch/reload-checker.ts` and `watch/save-time-checker.ts`).
  */
 
 import { sha256Hex, type DocChangeDelta, type DocOpenPayload } from '../../core/index';
@@ -34,7 +35,11 @@ import { viewOfSavedNotebook } from '../../notebook/view-save';
 import { docOpenPayload } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
-import { recordDiskAfterClose, TabDiskState } from '../watch/external-change-coordinator';
+import {
+  recordDiskAfterClose,
+  tabToDiskChange,
+  TabDiskState,
+} from '../watch/external-change-coordinator';
 import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
 import { recordSave } from '../watch/save-time-checker';
 
@@ -153,6 +158,23 @@ export class NotebookWiring {
     const view = textView(notebook.cells);
     const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(view);
     recordSave(this.host, path, view, sha256, notebook.disk, () => this.openPayload(path, view));
+  }
+
+  /**
+   * The tab loaded its disk version, replacing every cell: recorded as one fs.external_change
+   * from the tab's view to the new one, never as a doc.change. `cells` is the new full list. A
+   * list without unique ids is not recorded, as at open.
+   */
+  reverted(path: string, cells: readonly CellSource[]): void {
+    const notebook = this.open.get(path);
+    if (notebook === undefined || checkCells(cells) !== null) return;
+    const next = cells.map((cell) => ({ ...cell }));
+    const view = textView(next);
+    const change = tabToDiskChange(path, textView(notebook.cells), { content: view });
+    notebook.cells = next;
+    notebook.map.reset(next);
+    notebook.disk.settled(sha256Hex(view));
+    if (change !== null) this.host.emit('fs.external_change', change);
   }
 
   /**
