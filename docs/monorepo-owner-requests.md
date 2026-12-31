@@ -32,13 +32,19 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 4 | Home-directory secret rule | Security policy | **Approved** (PR #49) | Enrollment |
 | 13 | `nbgitpuller` updates explained like git | Analyzer | **Answered:** no analyzer change; recorder half approved with conditions | No false flags on assignment updates |
 | 12 | JupyterLab AI extensions | Heuristic data | **Merge PR #50**; curate Jupyter AI 3.x | AI-tool flags for JupyterLab students |
-| 6 | `cell.execute` with an output digest | Format change | **Merge PR #51** | Recording cell runs (`provjup` #93, #94) |
-| 9 | Each code cell's language | Format change | **Merge PR #52** | Highlighting non-Python cells (`provjup` #95) |
-| 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | Approve the dependencies | Reviewing notebooks as students saw them |
+| 9 | Each code cell's language | Format change | **Merge PR #52 first** | Highlighting non-Python cells (`provjup` #95) |
+| 6 | `cell.execute` with an output digest | Format change | **Merge PR #51 after #52**; confirm `capped.inputs` is final | Recording cell runs (`provjup` #93, #94) |
+| 5 | Analyzer notebook viewer from JupyterLab | New analyzer dependencies | **Approved by the project owner** (2026-12-27); exact list after a spike | Reviewing notebooks as students saw them |
 | 7 | Shared package for the recorders' helpers | Refactor | **Answered:** the 8 paths are pinned (PR #56); the package is still open | Nothing urgent |
-| 8 | Honeypot detection | Heuristic | Approve | Honeypots in v1 |
-| 10 | Possible Windows bug in VS Code's `extension_hash` | Question | Two answers | Nothing in `provjup`; affects VS Code students |
-| 11 | `provjup` on `/architecture` | Docs | Us or you? | An up-to-date map |
+| 14 | `TextEncoder` in the shared helpers | Refactor | **Answered:** PR #57, stacked on #56 | `provjup` dropping its `Buffer` shim |
+| 15 | Files open in a tab that change on disk (6.4) | Recorder design | **Answered:** option B; sequences in #102 and #103, test bundles in #104 | External changes in `provjup` |
+| 17 | Otter's zip read by a direct upload | Analyzer question | **Answered:** every upload route reads `.provenance/`; two checks for us | The Gradescope and `provgate` run (9.3) |
+| 16 | Check 7 after an `fs.external_change` | Analyzer | **Confirmed;** fix sent as monorepo PR #63 | Saves after an outside change actually checked |
+| 18 | `machine_id` can be confirmed from a bundle | Privacy question | **Answered:** stays as is (a format change); keep computing it the same way | — |
+| 19 | `build_diagrams.py` on Windows | Tooling | **Fixed:** monorepo PR #62 | Regenerating diagrams on Windows |
+| 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
+| 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
+| 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
 
 ### Questions that need your answer
 
@@ -51,10 +57,14 @@ has already decided, what we need from you, and what it unblocks. Everything has
 5. **Request 9:** what field and event names for the cell language? **Answered by PR #52:**
    `doc.open.language` and `doc.language`.
 6. **Request 10:** does a published VSIX contain subfolders under `dist/`, and should the VS Code
-   hash use `/` on every platform? Is `localeCompare` acceptable for VS Code?
-7. **Request 11:** do you want the `/architecture` update from us as a pull request?
+   hash use `/` on every platform? Is `localeCompare` acceptable for VS Code? **No subfolders:
+   no bug, and the code stays as it is.**
+7. **Request 11:** do you want the `/architecture` update from us as a pull request? **Yes.**
 8. **Request 13:** is classifying `nbgitpuller` deliveries in the analyzer the right place for it? **No: see
    request 13 for the recorder conditions.**
+9. **Request 17:** when a student submits through Otter and Gradescope, which analyzer path reads
+   the zip: the git path's `selectBundleEntries`, or `loadBundle` directly?
+10. **Request 16:** should check 7 seed its replay from `new_content`?
 
 ---
 
@@ -308,6 +318,11 @@ recorded language (request 9) and Python as the fallback.
 
 **Approval needed:** the new analyzer dependencies and their bundle size. Issue #17.
 
+**Approved by the project owner (2026-12-27):** the JupyterLab notebook, cells, CodeMirror,
+rendermime and Markdown-parser packages, Lumino and the JupyterLab theme CSS, with what they pull
+in, all as published npm packages. A spike still settles the exact list: whether `cells` plus
+`codemirror` is enough without the full `notebook` package, which 4.x version, and the bundle size.
+
 ## 6. A `cell.execute` event for cell runs
 
 **Decided by the project owner and project lead (2026-11-13):** record each cell run, with a
@@ -417,6 +432,10 @@ manifest or the bundle.
 
 **Approval needed:** the heuristic and the staff-only storage. Issue #21.
 
+**Declined (2026-12-27)** by the project leaders, because another extension already does honeypot
+detection. Nothing about honeypots is built in `provjup` or the monorepo, and the `/architecture`
+page does not mention them.
+
 ## 9. Each code cell's language in the log
 
 **Decided by the project owner (2026-11-13, decision 19):** the log records the language of each
@@ -476,6 +495,10 @@ leftover `tsc` output (`dist/activation/`, `dist/commands/` and others) could be
 
 Issue #59.
 
+**Answered (2026-12-27): no bug.** A packaged VSIX's `dist/` holds only `extension.js` and
+`extension.js.map`, because the bundle step deletes `dist/` before building, so the hash has no
+paths with separators to disagree on. The code stays as it is.
+
 ## 11. Put `provjup` on the `/architecture` page
 
 **Why:** the monorepo's `CLAUDE.md` requires `/architecture` to be updated whenever a recorder's
@@ -519,6 +542,23 @@ change.
 
 **Question for you:** do you want this from us, as a pull request, or will you make it yourself?
 Issue #19.
+
+**Answered (2026-12-27): `provjup` sends it,** as a PR against `main`: sent as monorepo PR #58 (2026-12-27). The owner's notes for
+passing review:
+
+- Diagram sources are in `tools/architecture/dot/`; node details in
+  `packages/analyzer/src/views/architecture/content/nodes/<diagram>.ts`, keyed by the bare dot
+  node name; plate titles, captions and bands in `layout.ts`. `content/nodes.ts` is generated:
+  never edit it by hand.
+- Regenerate the SVGs with `python3 tools/architecture/build_diagrams.py` (needs Graphviz) and
+  commit them with the `.dot` changes. Run the analyzer suite: `nodes.coverage.test.ts` fails on a
+  node without a detail, or a detail left for a removed node.
+- Show only what has shipped as current. Terminals, the status item and degraded mode are "in
+  review" until they merge; paste, external-change and git signals stay planned (6.3, 6.4, 8.2).
+- No honeypots anywhere (request 8 was declined). Describe the shared helpers as the eight files
+  pinned in #56 (`shared-helpers.contract.test.ts`), not a `recorder-core` package.
+- After it lands, the monorepo's rule applies to `provjup` too: any change to the JupyterLab
+  recorder's activation, signal capture or failure handling updates the page in the same PR.
 
 ## 12. Recognize JupyterLab AI extensions
 
@@ -646,6 +686,188 @@ ref change in a batch reported first, so the git event lands before the file cha
 **Approval needed:** the approach. Issue #16.
 
 ---
+
+## 14. `TextEncoder` in the shared helpers
+
+**The problem.** `paste-payload.ts` and `external-change-content.ts` measured text with Node's
+`Buffer.byteLength`, which JupyterLab's webpack does not provide, so `provjup` #96 carries a
+small `Buffer` shim (`src/shims/buffer.ts`).
+
+**Answered (2026-12-27): monorepo PR #57, stacked on #56.** Both files now use `TextEncoder` and
+give identical byte counts. The exports and imports of the eight pinned files are unchanged,
+and their lint rule now bans Node globals, so `Buffer` cannot come back. Once #57 merges,
+`provjup` drops the shim, its test and its `webpack.config.cjs` line.
+
+---
+
+## 15. Files open in a tab that change on disk (6.4)
+
+**The problem.** VS Code reloads a clean open file from disk at once. JupyterLab never does: the
+tab keeps the old text, and at the next save JupyterLab asks **Revert** (load the disk version) or
+**Overwrite** (keep the tab's). Until then the tab and the disk differ, and the student's
+keystrokes are positions in the tab's text.
+
+**Answered (2026-12-27): option B.** Record the change when the tab takes the disk version, not
+when the watcher sees it. Option A (record at once, with a separate disk copy and tab copy in the
+analyzer) needs a format change and touches `reconstructFile`, `reconstruct-segments`, check 7,
+`findEditDerivedExternalChanges`, check 8's last-known state and the replay UI. If it is done, it
+should be one change for both recorders, because VS Code has the same gap for dirty open files.
+The owner asked `provjup` for the exact event sequence for each path, and a test bundle for each
+that replays to the saved hashes.
+
+**Proposed sequences.** Here `X` is the tab's text (which the log already describes), `Y` is the
+file on disk, and `h()` is sha256 of the text, or of its `ipynb-source-v1` view for a notebook.
+Files that are **not open in a tab** are unaffected: they get one `fs.external_change` as soon as
+the watcher sees them, as in VS Code.
+
+1. **Revert.** One `fs.external_change { operation: 'modify', old_hash: h(X), new_hash: h(Y),
+   new_content: Y }`, emitted when the student chooses Revert. The tab's model then switches to
+   `Y`; that replacement is not recorded again as a `doc.change`. The analyzer's copy and the tab
+   are both `Y`.
+2. **Overwrite.** Three events, in this order, when the student chooses Overwrite:
+   1. `fs.external_change { old_hash: h(X), new_hash: h(Y), new_content: Y }`, so the log shows
+      what was on disk. The analyzer's copy becomes `Y`.
+   2. `doc.open { sha256: h(X), line_count, content: X }` (with `view` for a notebook) to
+      re-anchor the analyzer on the tab's text. No `doc.close` comes first: the student did not
+      close anything.
+   3. `doc.save { sha256: h(X) }`, the save itself, which matches the re-anchored copy.
+3. **Closed without saving.** `doc.close` when the tab closes. The file is then no longer open,
+   so the ordinary path applies: one `fs.external_change` from `h(X)` to `h(Y)`.
+
+**Limits we know of:**
+
+- The time logged is when the student chose, not when the disk changed. The `fs.external_change`
+  has no field for the earlier time; adding one would be a format change.
+- If the disk changes several times before the student chooses, only the last version is
+  recorded.
+- A re-anchoring `doc.open` carries `content` only up to `MAX_INLINE_BYTES`, as every `doc.open`
+  does. Past that, reconstruction of that file is already unavailable from its first `doc.open`.
+
+**What we will ship with the browser side of 6.4:** a test bundle for Revert and one for Overwrite,
+each replaying to its saved hashes through the real analyzer. They also check whether a mid-session
+`doc.open` passes every validation check, which the owner has not confirmed. If it does not, we
+will propose `doc.close` then `doc.open` instead, and ask again.
+
+**Shipped (2026-12-27), #104:** both bundles were recorded live. Through analysis-core at fork
+`597d793c`, checks 1 and 3 to 8 pass (check 2 is skipped: the dev course has no root key), and
+`reconstructFile` matches every saved hash, so a mid-session `doc.open` needs no `doc.close`.
+One point for the owner: check 7 doesn't use `new_content`, so after an `fs.external_change` it
+skips the following saves instead of checking them. VS Code bundles behave the same.
+
+## 16. Check 7 does not check saves after an `fs.external_change`
+
+Found while running `provjup` #104's bundles through analysis-core at fork `597d793c`
+(2026-12-27). Not specific to `provjup`: VS Code bundles behave the same way.
+
+**What happens** in `verify-doc-save-hashes.ts`:
+- An `fs.external_change` sets the file indeterminate and `externalChangeSinceSave`, and ignores
+  the payload's `new_content`.
+- The next `doc.save` hits the `externalChangeSinceSave` branch and is not compared.
+- A later `doc.open` with `content` re-seeds the text but does not clear `externalChangeSinceSave`.
+
+So in #104's Overwrite bundle (`fs.external_change, doc.open, doc.save, doc.change, doc.save`),
+neither save is checked, and check 7 still passes, reporting "1 save(s) could not be
+reconstructed". `reconstructFile` does use `new_content` and `doc.open`, and it matches all of
+those saves, so the data is there.
+
+**Proposal:** when `new_content` is present, seed the replay from it and keep checking, as
+`reconstructFile` does. Clear `externalChangeSinceSave` when a `doc.open` re-seeds. This is
+analyzer-only, with no format change. It makes check 7 stricter, so bundles that pass today could
+fail, which is a reason to decide it rather than just merge it.
+
+**Confirmed by the owner (2026-12-27).** It is worse than described: the first save after the
+change isn't even counted in the "could not be checked" note. **Our task:** send the fix as a PR
+against `main`. It must:
+- skip the events `reconstructFile` skips (its D1 rules). Older recorders sometimes log the
+  student's own save as an external change, with `new_content` read before the latest keystroke,
+  and reseeding from that would fail an honest save;
+- reseed only when `sha256(new_content) === new_hash`.
+
+Newly checked saves can fail check 7 on existing submissions when they are recomputed.
+
+**Sent (2026-12-27): monorepo PR #63.** It skips the D1 events (read from `buildIndex`), reseeds
+only on a matching hash, and lets the first save after a reseed match either the disk version or
+the editor's own one. A save matching neither is reported as not checked, never failed.
+
+---
+
+## 17. Which path reads an Otter zip?
+
+Decision 4 puts `.provenance/` inside Otter's zip. analysis-core's `loadBundle` (`unzip.ts`) only
+recognizes the seal and logs at the zip's top level (`SLOG_RE` is anchored, and
+`parseRollingManifestFilename` sees the full name). Uploading Otter's zip as it is therefore fails
+with `missing_manifest`. The git path's `selectBundleEntries` strips `.provenance/` and
+whitelists by the seal, and it accepts the same folder: #104's bundles were built that way.
+
+**Question:** for the Otter → Gradescope → `provgate` run (`provjup` task 9.3), which path does
+the zip go through? If it is `loadBundle`, either `provgate` runs `selectBundleEntries` first, or
+the loader learns the nested layout. Nothing changes in `provjup` either way.
+
+**Answered (2026-12-27): no change needed.** A `.provenance/` zip works on every upload route:
+- **`…/ingest:gradescope`:** Gradescope unzips each submission into `submission_<id>/`, and
+  `stream-export.ts` passes it to `select-entries.ts`, which strips `.provenance/`.
+- **`…/ingest` (direct upload):** since 2026-08, `services/ingest/repo-zip.ts` treats a zip with
+  `.provenance/` entries as one bundle at the root.
+- **`/local`:** `discoverRepoScopes`, the same code.
+
+Only code calling `unzipBundle` directly needs the flat layout; use
+`discoverRepoScopes`/`selectBundleEntries` first. **Our tasks:**
+- Otter's `.provenance/` must contain a manifest (classic or rolling), or the scope is
+  `no_seal` and isn't ingested. This needs the rolling seal (7.4).
+- The assignment's submission type must not be `bundle_zip`; the default accepts it. This goes
+  in the staff guide (9.6).
+
+---
+
+## 18. `machine_id` can be confirmed from a bundle
+
+Both recorders set `machine_id = sha256(hostname + ':' + username + ':' + sessionId)`, and the
+session id is in the same log. Anyone holding a bundle can therefore test guesses for the
+hostname and user name. Those are often guessable (a student's login, `jovyan` on DataHub). This
+is a question, not a request: is that acceptable, or should the hash use a secret salt, such as
+one derived from the student key? Changing it would be a format change. `provjup` #104 avoided
+the issue in its fixtures by stubbing the host facts.
+
+**Answered (2026-12-27): it stays as it is.** It matters mainly for anonymised research datasets.
+Nothing reads the field; the analyzer ignores it on purpose. Changing it would mean a version bump
+in all three recorders. **Our task:** keep computing it the same way, so the recorders stay
+compatible.
+
+---
+
+## 19. `build_diagrams.py` on Windows
+
+Found while regenerating diagrams for monorepo PR #58:
+- The script crashes decoding subprocess output unless it runs with `PYTHONUTF8=1`.
+- Windows has no Helvetica, so every regenerated SVG shifts. Only the changed diagrams can be kept.
+
+Optional to fix; noted in #58.
+
+**Fixed in monorepo PR #62:** UTF-8 is explicit for reading and writing, and the output is LF.
+Until it merges, use `PYTHONUTF8=1` and expect CRLF files; after it, the script needs Python
+3.10+. Graphviz on Windows still lays out differently, so commit only the diagrams you changed.
+
+---
+
+## Owner's changes that affect `provjup` (2026-12-27)
+
+All are open PRs against monorepo `main`.
+
+- **#56 + #57, the eight pinned helper files:** a contract test fixes their exports and imports;
+  ESLint bans Node imports and, with #57, Node globals. #57 counts bytes with `TextEncoder`.
+  **Our task:** after the merge, move the submodule pin and drop #96's `Buffer` shim. Never add
+  Node APIs to those files.
+- **#46 and #47:** the string line break in `content/nodes/analysis.ts` is fixed on both branches
+  (our fix, cherry-picked). **Our task:** pull both, and drop our duplicate commit when the fork's
+  integration branch is next rebuilt.
+- **#59, `npm run check:syntax` and a pre-push hook:** PRs from forks get no CI there, which is how
+  the #46 bug slipped through. **Our task:** after the merge, run
+  `git config core.hooksPath .githooks` once in each monorepo clone, or run
+  `npm run check:syntax` before pushing.
+- **#60:** the staff commands (`keygen:course`, `mint:*`, `sign:manifest`) now work on Windows.
+  No action.
+- **#61:** the VS Code recorder waits for its git processes at session end. It changes that
+  recorder's bundle, so its next release needs `npm run update-hashes`. No action for `provjup`.
 
 ## Not requested
 

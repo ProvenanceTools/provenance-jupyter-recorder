@@ -13,12 +13,15 @@ and Neovim (`provenance-neovim-recorder`).
 Its bundles are designed to be format-compatible with the other recorders, so the same
 analyzer, validation checks and heuristics can read them.
 
-> **Status: early development.** In JupyterLab 4.5 the extension finds verified assignment
-> folders, starts a session for each, and writes a hash-chained log. Typing in notebooks and
-> text files is recorded one keystroke at a time and replays exactly, along with saves,
-> selections and window focus. Paste, external changes, heartbeats, checkpoints and the
-> rolling seal are still to come, and many source and test files are still stubs. See
-> [Open decisions](#open-decisions) and `docs/project-status.md`.
+> **Status: early development, not yet usable by students.** In JupyterLab 4.4.5 and 4.5 the
+> extension finds verified assignment folders, starts a session for each, and writes a
+> hash-chained log with signed checkpoints. Typing in notebooks and text files is recorded one
+> keystroke at a time and replays exactly, along with saves, selections, window focus and the
+> installed extensions. In review (#80 to #104): pastes, cell runs, the notebook's language,
+> terminals opened, a status item and degraded mode, and external changes on disk.
+> Still to come: heartbeats, git, peer witnessing, chain
+> recovery, the rolling seal and enrollment. Students need the analyzer changes first (monorepo
+> request 1). See [Open decisions](#open-decisions) and `docs/project-status.md`.
 
 ---
 
@@ -47,8 +50,8 @@ and never blocks recording.
 
 - **Output content, kernel activity, notebook metadata.** Cell *sources* are recorded (see
   [Notebook text view](#notebook-text-view-ipynb-source-v1)). Cell runs are recorded as
-  `cell.execute` once log-core adds it, with a digest of their outputs (hashes, sizes and
-  output types) but never the outputs themselves.
+  `cell.execute` (in review: #93, #94, after monorepo PR #51), with a digest of their outputs
+  (hashes, sizes and output types) but never the outputs themselves.
 - Anything outside an activated assignment folder.
 - Anything over the network. The frontend talks only to its own Jupyter server
   (recorder PRD NG2).
@@ -69,7 +72,7 @@ and never blocks recording.
                                                  │ REST (same-origin)
  ┌───────────────── Jupyter server extension (Python) ────────────────────────┐
  │  append lines to .provenance/session-<uuid>.slog (atomic, ordered)          │
- │  watch tracked files on disk ─► raw bytes back to frontend                  │
+ │  watch assignment folders ─► change notices on the event stream             │
  │  compute extension_hash over the installed labextension tree                │
  │  write the rolling seal into .provenance/                                   │
  └─────────────────────────────────────────────────────────────────────────────┘
@@ -142,34 +145,19 @@ x = np.arange(10)
 |---|---|---|
 | Notebook opened | `doc.open` | `content` = view, `sha256` = sha256(view), **`view: "ipynb-source-v1"`** |
 | Typing in a cell | `doc.change` | The cell's offset-based source delta is translated to a line/char `Range` in the view |
-| Paste into a cell | `doc.change` + `paste` | Classified by the shared three-signal logic |
+| Paste into a cell | `paste`, or `doc.change` with `source` `paste_confirmed` or `paste_likely` | Three signals, one event per paste. Under 30 characters it is recorded as typing, as in VS Code |
 | Add, delete or move cell | `doc.change` | Shown as text insert/delete of the cell block; `internal-move` already covers moves |
 | Change cell type | `doc.change` | Rewrites the separator line |
 | Save | `doc.save` | `sha256` = sha256(view of the saved notebook), computed from the saved file |
-| File changed on disk | `fs.external_change` | Server reports the raw bytes; frontend computes the view and compares it with the expected content |
+| Run a cell | `cell.execute` | When the run ends: status, the source's sha256 and a digest of each output, never output content. New event (request 6) |
+| Clear outputs | `cell.outputs_clear` | One per clear command. New event (request 6) |
+| Switch kernel language | `doc.language` | `doc.open` also carries the language. New event (request 9) |
+| File changed on disk | `fs.external_change` | The server reports which files changed; the frontend reads the bytes, computes the view and compares it with the expected content. For a file open in a tab, recorded when the tab takes the disk version (Revert, Overwrite or close); see request 15 |
 | Output-only change on disk | *nothing* | The view didn't change |
 
-There are **no new event types.** Ordinary text files (`.py`, `.csv`, …) opened in
-JupyterLab's text editor are recorded exactly as VS Code records them.
-
-### Derived flags (analyzer only, not logged events)
-
-Flags are computed by the analyzer from recorded events. The recorder doesn't emit
-them, and they add nothing to the `.slog`.
-
-| Flag | Fires when | Input | Honeypot data lives |
-|---|---|---|---|
-| `honeypot_similarity` **(proposed)** | A cell's text, at any recorded point or at submission, matches or closely resembles a staff-defined honeypot answer | Cell text rebuilt from `doc.open`, `doc.change`, `paste` and `fs.external_change` | Staff-side analyzer or server config, per assignment. **Never in the manifest, the recorder or the bundle.** |
-
-Evidence shown for each hit:
-
-- honeypot id, cell id and match score
-- when the text first appeared
-- how it arrived: typed, pasted, or external change
-- whether it was still present at submission
-
-A hit is a prompt for human review, not proof of misconduct. It must not produce a
-finding on its own.
+Apart from the cell-run and language events (requests 6 and 9), there are **no new event
+types.** Ordinary text files (`.py`, `.csv`, …) opened in JupyterLab's text editor are recorded
+exactly as VS Code records them.
 
 ---
 
@@ -271,37 +259,42 @@ installed in the image by staff and locked with `jupyter labextension lock`.
 
 ## Required monorepo changes
 
-These land in `ProvenanceTools/provenance` first. None have been made. All format
-items need explicit approval. The full requests, with their decisions and status, are in
+These land in `ProvenanceTools/provenance` first. None have merged yet; most are in review as
+monorepo PRs, listed with each item. All format items need explicit approval. The full requests, with their decisions and status, are in
 `docs/monorepo-owner-requests.md`; they also cover a shared package for the recorders'
 helpers and a possible Windows bug in VS Code's `extension_hash`.
 
-1. `log-core`: `HostInfo.editor` gains `'jupyterlab'`. *(approved)*
+1. `log-core`: `HostInfo.editor` gains `'jupyterlab'`. *(approved; PR #44)*
 2. `log-core`: optional `view` field on `DocOpenPayload`; `ipynb-source-v1` projection
-   function plus test vectors.
+   function plus test vectors. *(PR #45)*
 3. *Dropped 2026-12-04:* no view sha256 in the signed manifest. Check 8 computes the view hash
    from the submitted bytes at ingest (request 1).
 4. `analysis-core`: check 8 compares view hashes for `view`-tagged paths.
    **Deploy before any Jupyter recorder ships**, or old analyzers will report false
-   "edited outside the recording" mismatches.
-5. `analysis-core`: treat `nbgitpuller` updates like git for external-change explanations.
+   "edited outside the recording" mismatches. *(PRs #46 and #47)*
+5. *Declined 2026-12-03:* no analyzer change for `nbgitpuller`; the recorder meets the
+   owner's conditions instead (request 13, tasks 6.4 and 8.2).
 6. `analyzer`: show replayed notebooks with JupyterLab's own notebook components, embedded in
    the replay view the way Monaco is *(decided; new analyzer dependencies need approval)*.
    `log-core` also gains a parser from the view back to cells, shared with the recorder.
-7. `/architecture`: ecosystem and roadmap diagrams, plus node details.
+7. `/architecture`: ecosystem and roadmap diagrams, plus node details. *(the owner asked
+   `provjup` to send it as a PR)*
 8. `known-good-extension-hashes.json`: add each release's hash, through `provjup`'s release
-   step, with conformance vectors pinning byte-order sorting *(decided; needs approval)*.
-9. `analysis-core`: add the `honeypot_similarity` heuristic and register it in
-   `known-flag-ids.ts`. Add a tuning-UI entry, heuristic docs and an `/architecture`
-   update. No format change is needed.
-10. `analyzer` or `server`: add staff-only storage and editing for each assignment's
-    honeypot answers.
+   step, with conformance vectors pinning byte-order sorting *(agreed; PR #48)*.
+9. *Declined 2026-12-27:* honeypot detection. The project leaders declined it because another
+   extension already does it.
+10. *Declined with 9:* staff-only storage of honeypot answers.
 11. `docs/key-management.md`: allow the home-directory secret rule for hub-hosted recorders.
-12. `log-core`: a `cell.execute` event for cell runs, with an output digest *(decided here;
-    needs approval)*. The analyzer shows run markers and output changes in the notebook viewer.
-13. `log-core`: the notebook's language in `doc.open`, plus an event when it changes
-    *(decided here, shape A; needs approval)*. The viewer highlights each code cell in its
-    language.
+    *(approved; PR #49)*
+12. `log-core`: a `cell.execute` event for cell runs, with an output digest, and
+    `cell.outputs_clear` *(PR #51; built here in #93 and #94)*. The analyzer shows run markers
+    and output changes in the notebook viewer.
+13. `log-core`: the notebook's language in `doc.open`, plus `doc.language` when it changes
+    *(PR #52; built here in #95)*. The viewer highlights each code cell in its language.
+
+PRs #51 and #52 conflict with each other in the monorepo (in `tools/export-conformance-vectors.ts`,
+`docs/prd.md` and two analyzer files, not in `log-core`). Both are ours: #52 merges first, and we
+rebase #51, which also waits on the owner confirming its `capped.inputs` vector is final. The helper paths `provjup` imports are pinned by PR #56 (request 7).
 
 ---
 
@@ -395,7 +388,8 @@ drive-letter case problem that otherwise fails every suite.
 ## Open decisions
 
 1. **Outputs and execution (decided):** record each cell run as `cell.execute`, with a digest of
-   its outputs and never their content. Needs monorepo approval (request 6).
+   its outputs and never their content. Approved by the monorepo owner (request 6); in review as
+   monorepo PR #51, built here in #93 and #94.
 2. **Deployment target (decided):** DataHub first, piloted on Data 100, then Data 101 and Data 102; local Jupyter is a v1 demo.
 3. **Student secret storage (decided):** a `0600` file in the home directory, outside every
    assignment folder. This replaces key-management §4.4's "never leaves the student's
@@ -408,10 +402,8 @@ drive-letter case problem that otherwise fails every suite.
 7. **Shared helpers (decided):** import the VS Code recorder's pure modules from the submodule,
    like log-core. Monorepo request 7 asks for a proper shared package later.
 8. **`log-core` delivery (decided):** a git submodule of the monorepo at `vendor/provenance`.
-9. **Honeypot matching (decided, v1, analyzer side):** a honeypot is a hidden instruction
-   aimed at AI tools that asks for a marker, such as a variable named `honey_pot`. The
-   analyzer flags the marker in text the student added, comparing with all whitespace
-   removed, to be revisited with professors. It is a flag, never a finding.
+9. **Honeypot matching (declined 2026-12-27):** the project leaders declined it, because another
+   extension already does honeypot detection. Nothing about honeypots is built.
 
 Decisions 10 to 19 are recorded in `docs/plans/2026-10-30-plan.md`. Apart from 5 above, the only
 one still open is **18, the same assignment in several browser tabs**, which needs the project lead; see
