@@ -37,6 +37,7 @@ describe('isTerminalFacts', () => {
         terminals: [
           { name: '1', shell: '/bin/bash', cwd: 'hw1' },
           { name: '2', shell: 'unknown', cwd: null },
+          { name: '3', shell: '/bin/bash', cwd: 'hw1', shell_integration: true },
         ],
       }),
     ).toBe(true);
@@ -48,6 +49,10 @@ describe('isTerminalFacts', () => {
     ['no list', {}],
     ['a missing folder field', { terminals: [{ name: '1', shell: 'bash' }] }],
     ['a numeric name', { terminals: [{ name: 1, shell: 'bash', cwd: null }] }],
+    [
+      'a non-boolean shell integration',
+      { terminals: [{ name: '1', shell: 'bash', cwd: null, shell_integration: 'yes' }] },
+    ],
   ])('rejects %s', (_label, value) => {
     expect(isTerminalFacts(value)).toBe(false);
   });

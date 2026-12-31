@@ -51,6 +51,8 @@ export interface TerminalFact {
   shell: string;
   /** Relative to the server root, `''` for the root; `null` if unknown or outside it. */
   cwd: string | null;
+  /** True when the server started it with its shell integration. Absent from older servers. */
+  shell_integration?: boolean;
 }
 
 /** Checks the shape of `GET /provjup/terminals`, as the server is outside this bundle. */
@@ -61,11 +63,12 @@ export function isTerminalFacts(value: unknown): value is { terminals: TerminalF
     Array.isArray(list) &&
     list.every((t: unknown) => {
       if (typeof t !== 'object' || t === null) return false;
-      const { name, shell, cwd } = t as Record<string, unknown>;
+      const { name, shell, cwd, shell_integration } = t as Record<string, unknown>;
       return (
         typeof name === 'string' &&
         typeof shell === 'string' &&
-        (typeof cwd === 'string' || cwd === null)
+        (typeof cwd === 'string' || cwd === null) &&
+        (shell_integration === undefined || typeof shell_integration === 'boolean')
       );
     })
   );

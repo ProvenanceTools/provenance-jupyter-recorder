@@ -472,6 +472,16 @@ VS Code: `wiring/terminal-wiring.ts`.
   `terminal.command`, as VS Code records a terminal without shell integration. JupyterLab
   terminals have no shell integration, and rebuilding commands from keystrokes would record
   commands that never ran. Server-side shell integration is a possible later decision.
+- **Decided 2026-12-31 (project owner), replacing the above:** record `terminal.command` through
+  server-side shell integration, as VS Code does, for **bash only** (DataHub's terminal shell).
+  Every bash terminal starts with `provjup/terminals/provjup.bash`, which loads the student's
+  usual startup files and then marks each command's folder, command line (from bash's history;
+  `''` when bash saved none) and exit code. The server reports a command only when it ran in a
+  folder the browser registered (`POST /provjup/watch`), checked when it ends, so a terminal
+  JupyterLab recreates as the page loads is covered once its folder registers. Commands from
+  other folders never leave the server. As in VS Code, a command belongs to the folder it ran
+  in, and terminals open before recording started still record their commands. Other shells
+  keep `terminal.open` with `shell_integration: false`. Built in #109 to #111.
 
 **8.2 Git events.** The server reports raw git facts; the frontend builds `git.event`. Missing
 git is a degraded signal, never a crash. `provjup/git/probe.py`,

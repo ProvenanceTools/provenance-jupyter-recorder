@@ -169,6 +169,7 @@ async function start(
     ? connectTerminals({
         terminals: app.serviceManager.terminals,
         facts: () => server.terminals(),
+        stream: app.serviceManager.events.stream,
         sessions: () => outcome.registry.all(),
         onProblem: (message) => console.warn(`${PLUGIN_ID}: could not list terminals: ${message}`),
       })
