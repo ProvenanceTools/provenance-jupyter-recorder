@@ -17,7 +17,7 @@ analyzer, validation checks and heuristics can read them.
 > extension finds verified assignment folders, starts a session for each, and writes a
 > hash-chained log with signed checkpoints. Typing in notebooks and text files is recorded one
 > keystroke at a time and replays exactly, along with saves, selections, window focus and the
-> installed extensions, pastes, terminals opened, a status item and degraded mode, and external
+> installed extensions, pastes, terminals and their commands (bash), a status item and degraded mode, and external
 > changes on disk. Waiting on monorepo PRs: cell runs, the notebook's language and
 > `extension_hash`. Still to come: heartbeats, git, peer witnessing, chain
 > recovery, the rolling seal and enrollment. Students need the analyzer changes first (monorepo

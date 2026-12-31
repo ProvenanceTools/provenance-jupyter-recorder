@@ -13,8 +13,8 @@ verified assignment folders, starts a session for each, and writes a hash-chaine
 `scaffold/initial`: typing in notebooks and text files, one event per keystroke, replaying exactly
 (Task 5); selections and window focus (6.2); `.slog.meta` (7.1); signed checkpoints (7.2); the
 refusal to record during real-time collaboration (5.4); the installed-extensions snapshot (8.5);
-and, on 2026-12-31, pastes (6.3), external changes on disk (6.4), terminals opened (8.1), the
-status item and degraded mode (7.7), the identity store (8.4), the JupyterLab 4.4.5 build (9.2),
+and, on 2026-12-31, pastes (6.3), external changes on disk (6.4), terminals and their commands
+in bash, through server-side shell integration (8.1), the status item and degraded mode (7.7), the identity store (8.4), the JupyterLab 4.4.5 build (9.2),
 the Otter zip check (9.5) and CI.
 
 Still open, because each waits on a monorepo PR: `extension_hash` (7.4, #91), cell runs (Task 10,
@@ -30,7 +30,7 @@ merge.
 | `log-core` | Git submodule at monorepo commit `fe3a290`, built locally. #93 and #94 point it at monorepo PR #51, and #95 at PR #52, until those merge |
 | Session host | Ported from VS Code; every entry hash-chained |
 | Notebook text view and deltas | Implemented and tested; keystroke p99 0.3 to 0.4 ms in real JupyterLab on a 2 MB notebook (`scripts/browser-keystroke-check.mjs`), 0.13 to 0.17 ms in `npm run bench` |
-| Tests | On `scaffold/initial` (2026-12-31): 363 TypeScript and 116 Python passing (3 POSIX-only tests skip on Windows), 36 to-do stubs; conformance vectors match their exports. CI runs typecheck, lint, tests and the production build, and pytest, ruff and mypy on Python 3.11 and 3.12 |
+| Tests | On `scaffold/initial` (2026-12-31): 393 TypeScript and 146 Python passing (5 POSIX-only tests skip on Windows), 36 to-do stubs; conformance vectors match their exports. CI runs typecheck, lint, tests and the production build, and pytest, ruff and mypy on Python 3.11 and 3.12 |
 | Activation and session logs | Working in real JupyterLab (Task 4); `.slog.meta` written atomically (7.1) |
 | Recording edits | Typing in notebooks and text files recorded and replayed exactly in real JupyterLab (Task 5); selections and focus (6.2); pastes (6.3); external changes on disk (6.4). Heartbeats wait on decision 18 |
 | VS Code helpers | Imported from the submodule through `src/vscode-recorder/` (6.0) |
@@ -52,6 +52,7 @@ merge.
 | 2026-11-18 | Checked on JupyterLab 4.4.5 with Data 101's image packages (9.2): recording works and the keystroke budget holds |
 | 2026-12-02 | Built against JupyterLab 4.4.5, approved by the project owner, so the extension no longer asks for 4.5 or later; see the README's "Which JupyterLab we build against" |
 | 2026-12-31 | Merged #80 to #106 (22 PRs) into `scaffold/initial`, with CI; deleted their branches. #91 and #93 to #95 wait on the monorepo |
+| 2026-12-31 | Merged #108 (text files with Windows line endings now replay to their saves) and #109 to #111 (`terminal.command` for bash, decided the same day) |
 
 ### Open pull requests
 
@@ -88,7 +89,7 @@ and each needs its branch updated against `scaffold/initial` before it merges.
 | 5 | Text files, then the notebook view | **Done**, in PR #48; notebooks need B1 and B2 before students use them |
 | 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0, 6.2, 6.3 and 6.4 done; 6.1 waits on decision 18 |
 | 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2, 7.7 and 7.8 done; 7.4's hash in #91; the rolling seal is next (due 2027-01-04) |
-| 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.5 done; 8.1's `terminal.open` (#85) and 8.4's store (#90) merged |
+| 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.1 and 8.5 done (8.1: `terminal.open` in #85, `terminal.command` for bash in #109 to #111); 8.4's store (#90) merged |
 | 9 | Real tests in Data 100, 101 and 102; release; guides; local demo | After Task 8, with check 8 deployed |
 | 10 | Cell runs (`cell.execute`) with an output digest, shown in the analyzer | Built in #93 and #94; waits on monorepo PR #51 |
 
