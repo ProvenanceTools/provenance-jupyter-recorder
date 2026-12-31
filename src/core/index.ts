@@ -37,6 +37,7 @@ export {
   signCheckpoint,
   verifyCheckpoint,
   scopeFromManifest,
+  resolvePathRole,
 } from '@provenance/log-core';
 
 export type {
@@ -69,5 +70,6 @@ export type {
   SessionStartPayload,
   SessionFileScope,
   BufferPolicyConfig,
+  FsExternalChangePayload,
   ResolvedScope,
 } from '@provenance/log-core';

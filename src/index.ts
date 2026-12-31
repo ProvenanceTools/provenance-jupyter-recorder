@@ -5,16 +5,16 @@
  * On start it activates recording for every verified assignment folder
  * under the server root, records edits, cursor moves and selections in notebooks and text files
  * in those folders, records window focus changes, terminals opened in those folders and the
- * installed extensions, shows a "Provenance: recording" status item, and ends the sessions when
- * the page closes.
+ * installed extensions, records changes on disk to reviewed files that are not open in a tab,
+ * shows a "Provenance: recording" status item, and ends the sessions when the page closes.
  *
  * Pastes are detected from three signals (paste-assembly.ts).
  *
  * If a session's log cannot be saved, it goes into degraded mode, as in VS Code: the status item
  * says so and the student gets one dismissible warning.
  *
- * Not yet connected (later tasks): heartbeats, external changes, and recovery after the page
- * reloads.
+ * Not yet connected (later tasks): heartbeats, changes on disk to files open in a tab, and
+ * recovery after the page reloads.
  */
 
 import type { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
@@ -35,6 +35,7 @@ import { ServerClient } from './recorder/io/server-client';
 import { browserTimers } from './recorder/io/session-writer';
 import { keystrokeTimer, timingRequested } from './recorder/perf/keystroke-timing';
 import { connectFocus } from './recorder/wiring/focus-wiring';
+import { connectFsWatcher } from './recorder/watch/fs-watcher';
 import { connectJupyterDocuments, type Disposable } from './recorder/wiring/jupyter-documents';
 import { pasteCorrelatorFinder } from './recorder/wiring/paste-assembly';
 import { connectPasteIntercept } from './recorder/wiring/paste-intercept';
@@ -113,6 +114,20 @@ async function start(
     status?.update(state);
   };
 
+  // A file's text by server path, or `null` when it is gone or cannot be read.
+  const readText = async (path: string): Promise<string | null> => {
+    try {
+      const file = await app.serviceManager.contents.get(path, {
+        type: 'file',
+        format: 'text',
+        content: true,
+      });
+      return typeof file.content === 'string' ? file.content : null;
+    } catch {
+      return null;
+    }
+  };
+
   const documents = connectJupyterDocuments({
     sessions: () => outcome.registry.all(),
     notebooks,
@@ -126,18 +141,15 @@ async function start(
         status?.update(state);
       }
     },
-    readSavedText: async (path) => {
-      try {
-        const file = await app.serviceManager.contents.get(path, {
-          type: 'file',
-          format: 'text',
-          content: true,
-        });
-        return typeof file.content === 'string' ? file.content : null;
-      } catch {
-        return null;
-      }
-    },
+    readSavedText: readText,
+  });
+
+  const fsWatcher = connectFsWatcher({
+    sessions: () => outcome.registry.all(),
+    stream: app.serviceManager.events.stream,
+    watch: (root) => server.watch(root),
+    readText,
+    onProblem: (message) => console.warn(`${PLUGIN_ID}: ${message}`),
   });
 
   // Paste signal 2: the browser's paste event, in any recorded notebook or text file.
@@ -187,6 +199,7 @@ async function start(
     status?.dispose();
     snapshot?.dispose();
     terminals?.dispose();
+    fsWatcher.dispose();
     focus.dispose();
     pasteIntercept.dispose();
     documents.dispose();

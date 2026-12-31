@@ -19,6 +19,7 @@ const REEXPORTS: Record<string, 'number' | 'function'> = {
   classifyChange: 'function',
   PASTE_MIN_INSERT_CHARS: 'number',
   buildPastePayload: 'function',
+  buildExternalChangeContent: 'function',
   ExpectedContentRegistry: 'function',
 };
 

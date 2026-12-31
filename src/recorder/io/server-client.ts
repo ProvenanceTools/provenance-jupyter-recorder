@@ -177,6 +177,11 @@ export class ServerClient implements ProvjupServer {
       : { ok: false, message: 'malformed terminals response' };
   }
 
+  /** Starts the server reporting disk changes under `root` on the event stream. */
+  async watch(root: string): Promise<FetchResult<unknown>> {
+    return this.request('watch', { method: 'POST', body: JSON.stringify({ root }) });
+  }
+
   async extensions(): Promise<FetchResult<ExtensionInventory>> {
     const body = await this.request('extensions', { method: 'GET' });
     if (!body.ok) return body;
