@@ -217,3 +217,8 @@ def test_the_script_marks_each_command_in_real_bash(tmp_path: Path, login: bool)
         (real(home / "hw1"), "", 127),  # not in the history: unknown, not guessed
     ]
     assert "own-prompt-command" in done.stdout  # the student's own setup still runs
+
+
+def test_the_script_has_unix_line_endings() -> None:
+    # bash reads a `\r` as part of each line; `.gitattributes` keeps the script LF everywhere.
+    assert b"\r" not in SCRIPT.read_bytes()
