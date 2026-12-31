@@ -36,6 +36,7 @@ export {
   validateMetaShape,
   signCheckpoint,
   verifyCheckpoint,
+  scopeFromManifest,
 } from '@provenance/log-core';
 
 export type {
@@ -68,4 +69,5 @@ export type {
   SessionStartPayload,
   SessionFileScope,
   BufferPolicyConfig,
+  ResolvedScope,
 } from '@provenance/log-core';

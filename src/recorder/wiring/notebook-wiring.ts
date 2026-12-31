@@ -13,6 +13,9 @@
  * - session.start / session.end: the session lifecycle, in Task 4;
  * - cell runs: a `cell.execute` event with an output digest (decisions 1 and 10, Task 10),
  *   once log-core has it (monorepo request 6). Other kernel events are not recorded.
+ *
+ * `expected`, when given, is told the view each notebook opens and closes with, so a change on
+ * disk after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
  */
 
 import { sha256Hex, type DocChangeDelta } from '../../core/index';
@@ -28,6 +31,7 @@ import { viewOfSavedNotebook } from '../../notebook/view-save';
 import { docOpenPayload } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
+import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
 
 export { MAX_INLINE_BYTES } from '../events/doc-events';
 
@@ -41,7 +45,10 @@ interface OpenNotebook {
 export class NotebookWiring {
   private readonly open = new Map<string, OpenNotebook>();
 
-  constructor(private readonly host: Pick<SessionHost, 'emit'>) {}
+  constructor(
+    private readonly host: Pick<SessionHost, 'emit'>,
+    private readonly expected: ExpectedContentRegistry | null = null,
+  ) {}
 
   isOpen(path: string): boolean {
     return this.open.has(path);
@@ -56,7 +63,9 @@ export class NotebookWiring {
     const copy = cells.map((cell) => ({ ...cell }));
     this.open.set(path, { cells: copy, map: new OffsetMap(copy) });
 
-    this.host.emit('doc.open', docOpenPayload(path, textView(copy)));
+    const view = textView(copy);
+    rememberContent(this.expected, path, view);
+    this.host.emit('doc.open', docOpenPayload(path, view));
     return { ok: true };
   }
 
@@ -136,7 +145,10 @@ export class NotebookWiring {
   }
 
   closed(path: string): void {
-    if (!this.open.delete(path)) return;
+    const notebook = this.open.get(path);
+    if (notebook === undefined) return;
+    this.open.delete(path);
+    rememberContent(this.expected, path, textView(notebook.cells));
     this.host.emit('doc.close', { path });
   }
 

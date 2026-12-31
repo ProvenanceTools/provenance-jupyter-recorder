@@ -15,8 +15,8 @@
  * under a key derived from the manifest signature (VS Code step 4b).
  */
 
-import { encryptSessionPrivkey, generateSessionKeypair } from '../../core/index';
-import type { Clock, Manifest, SessionKeypair } from '../../core/index';
+import { encryptSessionPrivkey, generateSessionKeypair, scopeFromManifest } from '../../core/index';
+import type { Clock, Manifest, ResolvedScope, SessionKeypair } from '../../core/index';
 import { resolveVerifiedCapturePolicy } from '../activation/manifest-loader';
 import type { FileWriteProblem } from '../io/atomic-write';
 import { MetaWriter } from '../io/meta-writer';
@@ -33,6 +33,7 @@ import { pasteRoutedEmit } from '../wiring/paste-assembly';
 import { DegradedMode, degradeReason, type DegradeReason } from '../failure/disk-full-handler';
 import { FileWiring } from '../wiring/file-editor-wiring';
 import { NotebookWiring } from '../wiring/notebook-wiring';
+import { ExpectedContentRegistry } from '../watch/expected-content';
 import { checkpointCadence } from './checkpoint-cadence';
 import { CheckpointScheduler } from './checkpoint-scheduler';
 import { buildRecorderContext } from './recorder-context';
@@ -78,6 +79,12 @@ export interface RecordingSession {
   readonly degraded: boolean;
   /** Paste signals for this assignment's documents; every doc.change is decided here. */
   readonly paste: PasteCorrelator;
+  /** The manifest's file scope: which paths are under review. */
+  readonly scope: ResolvedScope;
+  /** The last recorded content of each reviewed file, compared with the disk. */
+  readonly expected: ExpectedContentRegistry;
+  /** True while the assignment-relative path is open in a tab. */
+  isOpen(path: string): boolean;
   /** Emit session.end and write everything still buffered. Idempotent. */
   end(reason: string): Promise<void>;
 }
@@ -177,8 +184,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     getLargeInsertCount: () => paste.largeInsertCount,
   });
   const emitDocument = pasteRoutedEmit(emitWhileOpen, paste);
-  const notebooks = new NotebookWiring({ emit: emitDocument });
-  const files = new FileWiring({ emit: emitDocument });
+  // As in VS Code: one scope and one registry per session, shared by every wiring.
+  const scope = scopeFromManifest(deps.manifest);
+  const expected = new ExpectedContentRegistry(scope);
+  const notebooks = new NotebookWiring({ emit: emitDocument }, expected);
+  const files = new FileWiring({ emit: emitDocument }, expected);
 
   return {
     root: deps.root,
@@ -194,6 +204,9 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     notebooks,
     files,
     paste,
+    scope,
+    expected,
+    isOpen: (path) => notebooks.isOpen(path) || files.isOpen(path),
     async end(reason: string): Promise<void> {
       if (ended) return;
       ended = true;

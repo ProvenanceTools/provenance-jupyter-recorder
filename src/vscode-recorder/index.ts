@@ -19,3 +19,4 @@ export {
 } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-classifier.js';
 export { buildPastePayload } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-payload.js';
 export type { PastePayloadFields } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-payload.js';
+export { ExpectedContentRegistry } from '../../vendor/provenance/packages/recorder/dist/provjup/state/expected-content-registry.js';

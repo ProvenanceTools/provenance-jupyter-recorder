@@ -91,6 +91,21 @@ describe('startRecordingSession', () => {
     expect(log[2]!.data).toEqual({ reason: 'closed' });
     expect(validateChain(log).ok).toBe(true);
   });
+
+  it('shares one expected-content registry, scoped by the manifest, with both wirings', async () => {
+    const session = await start(new FakeServer());
+    expect(session.scope.track).toEqual(['hw1.ipynb']);
+    expect(session.isOpen('hw1.ipynb')).toBe(false);
+    session.notebooks.opened('hw1.ipynb', [{ id: 'a', cell_type: 'code', source: 'x' }]);
+    expect(session.isOpen('hw1.ipynb')).toBe(true);
+    session.notebooks.closed('hw1.ipynb');
+    expect(session.isOpen('hw1.ipynb')).toBe(false);
+    expect(session.expected.get('hw1.ipynb')).toBeDefined();
+    // Not reviewed by the manifest: open in a tab, but nothing expected.
+    session.files.opened('notes.txt', 'n');
+    expect(session.isOpen('notes.txt')).toBe(true);
+    expect(session.expected.get('notes.txt')).toBeUndefined();
+  });
 });
 
 describe('startRecordingSession: .slog.meta', () => {
