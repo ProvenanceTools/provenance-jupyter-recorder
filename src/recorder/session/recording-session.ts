@@ -21,7 +21,15 @@ import { resolveVerifiedCapturePolicy } from '../activation/manifest-loader';
 import type { FileWriteProblem } from '../io/atomic-write';
 import { MetaWriter } from '../io/meta-writer';
 import type { HostFacts, ProvjupServer } from '../io/server-client';
-import { SessionWriter, type Timers, type WriterProblem } from '../io/session-writer';
+import {
+  browserTimers,
+  SessionWriter,
+  type Timers,
+  type WriterProblem,
+} from '../io/session-writer';
+import { PasteCorrelator } from '../events/paste-correlator';
+import { startPasteReconciler } from '../events/paste-reconciler';
+import { pasteRoutedEmit } from '../wiring/paste-assembly';
 import { DegradedMode, degradeReason, type DegradeReason } from '../failure/disk-full-handler';
 import { FileWiring } from '../wiring/file-editor-wiring';
 import { NotebookWiring } from '../wiring/notebook-wiring';
@@ -68,6 +76,8 @@ export interface RecordingSession {
   readonly files: FileWiring;
   /** True once the log cannot be saved and only critical events are kept. */
   readonly degraded: boolean;
+  /** Paste signals for this assignment's documents; every doc.change is decided here. */
+  readonly paste: PasteCorrelator;
   /** Emit session.end and write everything still buffered. Idempotent. */
   end(reason: string): Promise<void>;
 }
@@ -158,8 +168,17 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // Document events that arrive after the session ended (a late signal while the page
   // closes) are dropped instead of reaching a disposed writer.
   const emitWhileOpen: SessionHost['emit'] = (kind, data) => (ended ? null : host.emit(kind, data));
-  const notebooks = new NotebookWiring({ emit: emitWhileOpen });
-  const files = new FileWiring({ emit: emitWhileOpen });
+  // Every edit goes through the paste correlator: a paste is recorded as exactly one event.
+  const paste = new PasteCorrelator(() => deps.clock.now());
+  const reconciler = startPasteReconciler({
+    timers: deps.timers ?? browserTimers,
+    emit: (data) => emitWhileOpen('paste.anomaly', data),
+    getInterceptedCount: () => paste.interceptedCount,
+    getLargeInsertCount: () => paste.largeInsertCount,
+  });
+  const emitDocument = pasteRoutedEmit(emitWhileOpen, paste);
+  const notebooks = new NotebookWiring({ emit: emitDocument });
+  const files = new FileWiring({ emit: emitDocument });
 
   return {
     root: deps.root,
@@ -174,9 +193,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     },
     notebooks,
     files,
+    paste,
     async end(reason: string): Promise<void> {
       if (ended) return;
       ended = true;
+      reconciler.dispose();
       host.emit('session.end', { reason });
       await writer.dispose();
       // As in VS Code: the last checkpoint lands in the meta before the meta writer closes.
