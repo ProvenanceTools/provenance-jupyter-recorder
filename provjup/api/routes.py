@@ -18,6 +18,7 @@ from ..extension.inventory import LabExtension, ServerExtension
 from .extension import ExtensionsHandler
 from .files import FileWriteHandler, ManifestsHandler
 from .log import LogAppendHandler
+from .seal import SealHashHandler, SealScanHandler
 from .terminals import TerminalsHandler
 from .watch import WatchHandler, WatchService
 
@@ -51,6 +52,8 @@ def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory, watch: Wat
             (url_path_join(base, "manifests"), ManifestsHandler, root),
             (url_path_join(base, "log", "append"), LogAppendHandler, root),
             (url_path_join(base, "files", "write"), FileWriteHandler, root),
+            (url_path_join(base, "seal", "scan"), SealScanHandler, root),
+            (url_path_join(base, "seal", "hash"), SealHashHandler, root),
             (url_path_join(base, "host"), HostHandler),
             (url_path_join(base, "extensions"), ExtensionsHandler, {"inventory": inventory}),
             (url_path_join(base, "terminals"), TerminalsHandler, root),
