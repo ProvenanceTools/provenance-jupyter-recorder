@@ -91,6 +91,21 @@ describe('startRecordingSession', () => {
     expect(log[2]!.data).toEqual({ reason: 'closed' });
     expect(validateChain(log).ok).toBe(true);
   });
+
+  it('shares one expected-content registry, scoped by the manifest, with both wirings', async () => {
+    const session = await start(new FakeServer());
+    expect(session.scope.track).toEqual(['hw1.ipynb']);
+    expect(session.isOpen('hw1.ipynb')).toBe(false);
+    session.notebooks.opened('hw1.ipynb', [{ id: 'a', cell_type: 'code', source: 'x' }]);
+    expect(session.isOpen('hw1.ipynb')).toBe(true);
+    session.notebooks.closed('hw1.ipynb');
+    expect(session.isOpen('hw1.ipynb')).toBe(false);
+    expect(session.expected.get('hw1.ipynb')).toBeDefined();
+    // Not reviewed by the manifest: open in a tab, but nothing expected.
+    session.files.opened('notes.txt', 'n');
+    expect(session.isOpen('notes.txt')).toBe(true);
+    expect(session.expected.get('notes.txt')).toBeUndefined();
+  });
 });
 
 describe('startRecordingSession: .slog.meta', () => {
@@ -153,6 +168,51 @@ describe('startRecordingSession: .slog.meta', () => {
   });
 });
 
+describe('startRecordingSession: degraded mode (7.7)', () => {
+  it('degrades once on a full disk, then keeps only critical events, as in VS Code', async () => {
+    const server = new FakeServer();
+    const reasons: string[] = [];
+    const session = await startRecordingSession({
+      server,
+      root: 'data100/hw1',
+      manifest,
+      clock: new FixedClock(0, new Date('2026-11-13T00:00:00.000Z')),
+      host: server.host,
+      recorderVersion: '0.0.0',
+      jupyterlabVersion: '4.5.0',
+      newSessionId: () => SESSION_ID,
+      timers: noTimers,
+      onDegraded: (reason) => reasons.push(reason),
+    });
+    server.failNext = 1000;
+    server.diskFull = true;
+    session.host.emit('doc.close', { path: 'a.py' });
+    await session.writer.flush();
+
+    expect(session.degraded).toBe(true);
+    expect(reasons).toEqual(['disk_full']);
+    // recorder.degraded is critical: kept in the ring, not handed to the writer.
+    const held = session.writer.unwrittenBytes;
+    session.host.emit('doc.close', { path: 'b.py' });
+    expect(session.writer.unwrittenBytes).toBe(held);
+    await session.writer.flush();
+    expect(reasons).toEqual(['disk_full']);
+  });
+
+  it('rides out brief failures without degrading', async () => {
+    const server = new FakeServer();
+    const session = await start(server);
+    server.failNext = 2;
+    session.host.emit('doc.close', { path: 'a.py' });
+    await session.writer.flush();
+    await session.writer.flush();
+    await session.writer.flush();
+    expect(session.degraded).toBe(false);
+    const parsed = parseEntries(server.text(`data100/hw1/.provenance/${slogFileName(SESSION_ID)}`));
+    expect(parsed.ok && parsed.value.map((e) => e.kind)).toEqual(['session.start', 'doc.close']);
+  });
+});
+
 describe('startRecordingSession: signed checkpoints', () => {
   const metaPath = `data100/hw1/.provenance/${metaFileName(SESSION_ID)}`;
 
@@ -183,6 +243,60 @@ describe('startRecordingSession: signed checkpoints', () => {
     expect((JSON.parse(server.text(metaPath)) as { checkpoints: unknown[] }).checkpoints).toEqual(
       [],
     );
+  });
+});
+
+describe('startRecordingSession: cell runs follow the signed policy', () => {
+  /** A run's state whose outputs must never be read: digesting them is work the policy turns off. */
+  const unreadable = {
+    executionCount: 1,
+    get outputs(): unknown[] {
+      throw new Error('outputs read');
+    },
+  };
+
+  async function startWith(capture: Record<string, boolean>, state = unreadable) {
+    const root = await testKey();
+    const verified = await verifyManifestText(
+      JSON.stringify(await signedManifest({ root, capture })),
+      root.publicKeyHex,
+    );
+    if (!verified.ok) throw new Error('fixture manifest did not verify');
+    const server = new FakeServer();
+    const clock = new FixedClock(500, new Date('2026-11-13T00:00:00.000Z'));
+    const session = await startRecordingSession({
+      server,
+      root: 'data100/hw1',
+      manifest: verified.value,
+      clock,
+      host: server.host,
+      recorderVersion: '0.0.0',
+      jupyterlabVersion: '4.5.0',
+      newSessionId: () => SESSION_ID,
+      timers: noTimers,
+    });
+    session.notebooks.opened('hw1.ipynb', [{ id: 'a', cell_type: 'code', source: 'x = 1' }]);
+    clock.advance(1000);
+    session.notebooks.runScheduled('hw1.ipynb', 'a', 'x = 1');
+    clock.advance(200);
+    session.notebooks.runEnded('hw1.ipynb', 'a', { kind: 'executed', success: true }, state);
+    session.notebooks.outputsCleared('hw1.ipynb', ['a']);
+    await session.end('test');
+    return entries(server, `data100/hw1/.provenance/${slogFileName(SESSION_ID)}`);
+  }
+
+  it('records runs by default, with started_t on the clock of t', async () => {
+    const log = await startWith({}, { executionCount: 1, outputs: [] });
+    const run = log.find((e) => e.kind === 'cell.execute')!;
+    expect(run.t).toBe(1200);
+    expect(run.data).toMatchObject({ started_t: 1000, status: 'ok' });
+    expect(log.some((e) => e.kind === 'cell.outputs_clear')).toBe(true);
+  });
+
+  it('records neither event, and digests nothing, when policy.capture.cell_execute is false', async () => {
+    const log = await startWith({ cell_execute: false });
+    expect(log.map((e) => e.kind)).toEqual(['session.start', 'doc.open', 'session.end']);
+    expect(validateChain(log).ok).toBe(true);
   });
 });
 

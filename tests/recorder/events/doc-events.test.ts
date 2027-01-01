@@ -49,6 +49,14 @@ describe('textEditDeltas', () => {
     replays('\u{1F600}x', [{ delete: 2 }, { insert: '\u{1F601}' }]);
     replays('', [{ insert: 'first line\nsecond' }]);
   });
+
+  it('counts lines only at \\n, keeping \\r\\n and a lone \\r as characters', () => {
+    expect(textEditDeltas('a\r\nb\rc', [{ retain: 6 }, { insert: 'X' }])).toEqual([
+      { range: { start: { line: 1, character: 3 }, end: { line: 1, character: 3 } }, text: 'X' },
+    ]);
+    replays('a\r\nb\rc', [{ retain: 4 }, { insert: 'Y' }]);
+    replays('a\r\nb\rc\nd', [{ retain: 1 }, { delete: 2 }, { retain: 2 }, { insert: '\r' }]);
+  });
 });
 
 describe('normalizeDelta', () => {

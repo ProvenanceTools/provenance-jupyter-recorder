@@ -10,7 +10,8 @@ import type { DocChangePayload, HashedEnvelope } from '../../../src/core/index';
 import { textView, type CellSource } from '../../../src/notebook/text-view';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 import { MAX_INLINE_BYTES, NotebookWiring } from '../../../src/recorder/wiring/notebook-wiring';
-import { applyDeltas } from '../../support/replay';
+import { ExpectedContentRegistry } from '../../../src/recorder/watch/expected-content';
+import { applyDeltas, saveChecks } from '../../support/replay';
 
 function setup() {
   const clock = new FixedClock(0, new Date('2026-11-13T00:00:00.000Z'));
@@ -193,7 +194,195 @@ describe('NotebookWiring resynchronization', () => {
   });
 });
 
+describe('NotebookWiring: cell runs', () => {
+  function runSetup(recordRuns = true) {
+    const clock = new FixedClock(0, new Date('2026-11-13T00:00:00.000Z'));
+    const entries: HashedEnvelope[] = [];
+    const host = createSessionHost({ sessionId: 's', clock, onEntry: (e) => entries.push(e) });
+    const runs = recordRuns ? { elapsedMs: () => clock.now() } : null;
+    const wiring = new NotebookWiring(host, null, runs);
+    wiring.opened('hw.ipynb', cells);
+    entries.length = 0;
+    return { clock, entries, wiring };
+  }
+
+  const stdout = (text: string): unknown => ({ output_type: 'stream', name: 'stdout', text });
+  const ok = { kind: 'executed', success: true } as const;
+
+  it('records a run when it ends, started when it was scheduled', () => {
+    const { clock, entries, wiring } = runSetup();
+    clock.advance(1000);
+    wiring.runScheduled('hw.ipynb', 'a', 'x = 1');
+    clock.advance(250);
+    wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [stdout('1\n')] });
+
+    expect(entries.map((e) => e.kind)).toEqual(['cell.execute']);
+    const entry = entries[0]!;
+    expect(entry.t).toBe(1250);
+    expect(entry.data).toMatchObject({
+      path: 'hw.ipynb',
+      cell_id: 'a',
+      source_sha256: sha256Hex('x = 1'),
+      execution_count: 1,
+      started_t: 1000,
+      status: 'ok',
+      output_count: 1,
+    });
+  });
+
+  it('ignores a run end with no scheduled run, as for a Markdown cell rendering', () => {
+    const { entries, wiring } = runSetup();
+    expect(wiring.runEnded('hw.ipynb', 'b', ok, { executionCount: null, outputs: [] })).toBe(null);
+    expect(entries).toEqual([]);
+  });
+
+  it('ends two runs of the same cell in the order they were scheduled', () => {
+    const { entries, wiring } = runSetup();
+    wiring.runScheduled('hw.ipynb', 'a', 'first');
+    wiring.runScheduled('hw.ipynb', 'a', 'second');
+    wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [] });
+    wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 2, outputs: [] });
+    expect(entries.map((e) => (e.data as { source_sha256: string }).source_sha256)).toEqual([
+      sha256Hex('first'),
+      sha256Hex('second'),
+    ]);
+  });
+
+  it('records abandoned runs as aborted, oldest first, and only once', () => {
+    const { entries, wiring } = runSetup();
+    wiring.runScheduled('hw.ipynb', 'a', 'x = 1');
+    wiring.runScheduled('hw.ipynb', 'b', 'y = 2');
+    const problems = wiring.runsAbandoned('hw.ipynb', (id) => ({
+      executionCount: null,
+      outputs: id === 'a' ? [stdout('partial\n')] : [],
+    }));
+    expect(problems).toEqual([]);
+    expect(entries.map((e) => e.data)).toMatchObject([
+      { cell_id: 'a', status: 'aborted', output_count: 1 },
+      { cell_id: 'b', status: 'aborted', output_count: 0 },
+    ]);
+    // Already recorded: a late end for either is not a second record.
+    wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [] });
+    expect(wiring.runsAbandoned('hw.ipynb', () => ({ executionCount: null, outputs: [] }))).toEqual(
+      [],
+    );
+    expect(entries).toHaveLength(2);
+  });
+
+  it('records outputs cleared without a run as one event', () => {
+    const { entries, wiring } = runSetup();
+    wiring.outputsCleared('hw.ipynb', ['a', 'b']);
+    wiring.outputsCleared('hw.ipynb', []);
+    wiring.outputsCleared('other.ipynb', ['a']);
+    expect(entries.map((e) => [e.kind, e.data])).toEqual([
+      ['cell.outputs_clear', { path: 'hw.ipynb', cell_ids: ['a', 'b'] }],
+    ]);
+  });
+
+  it('returns the problem, and records nothing, when an output cannot be digested', () => {
+    const { entries, wiring } = runSetup();
+    wiring.runScheduled('hw.ipynb', 'a', 'x');
+    expect(wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [{}] })).toBe(
+      'not_an_output',
+    );
+    wiring.runScheduled('hw.ipynb', 'b', 'y');
+    expect(
+      wiring.runsAbandoned('hw.ipynb', () => ({ executionCount: null, outputs: [{}] })),
+    ).toEqual([{ cellId: 'b', problem: 'not_an_output' }]);
+    expect(entries).toEqual([]);
+  });
+
+  it('does no run work at all when the capture policy turns runs off', () => {
+    const { entries, wiring } = runSetup(false);
+    const unread = {
+      executionCount: 1,
+      get outputs(): unknown[] {
+        throw new Error('outputs read with runs off');
+      },
+    };
+    wiring.runScheduled('hw.ipynb', 'a', 'x = 1');
+    wiring.runEnded('hw.ipynb', 'a', ok, unread);
+    wiring.runsAbandoned('hw.ipynb', () => unread);
+    wiring.outputsCleared('hw.ipynb', ['a']);
+    expect(entries).toEqual([]);
+  });
+
+  it('drops pending runs when the notebook closes', () => {
+    const { entries, wiring } = runSetup();
+    wiring.runScheduled('hw.ipynb', 'a', 'x = 1');
+    wiring.closed('hw.ipynb');
+    wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [] });
+    expect(entries.map((e) => e.kind)).toEqual(['doc.close']);
+  });
+});
+
+describe('NotebookWiring and the expected content', () => {
+  it('remembers the view a reviewed notebook opened and closed with', () => {
+    const expected = new ExpectedContentRegistry({
+      track: ['nb.ipynb'],
+      ignore: [],
+      attachments: [],
+    });
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new NotebookWiring(host, expected);
+    wiring.opened('nb.ipynb', cells);
+    expect(expected.get('nb.ipynb')?.content).toBe(textView(cells));
+    wiring.sourceChanged('nb.ipynb', 'a', [{ retain: 5 }, { insert: '0' }], 'x = 10');
+    wiring.closed('nb.ipynb');
+    expect(expected.get('nb.ipynb')?.content).toBe(
+      textView([{ ...cells[0]!, source: 'x = 10' }, cells[1]!]),
+    );
+  });
+});
+
+describe('NotebookWiring: a change on disk while the notebook is open (Task 6.4)', () => {
+  it('records Overwrite in views, and the save replays to its hash', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells);
+    wiring.sourceChanged('hw.ipynb', 'a', [{ retain: 5 }, { insert: '0' }], 'x = 10');
+    const tab = [{ ...cells[0]!, source: 'x = 10' }, cells[1]!];
+    const disk = textView([{ ...cells[0]!, source: 'x = 99' }, cells[1]!]);
+    wiring.diskChanged('hw.ipynb', disk);
+    wiring.saved('hw.ipynb', savedJson(tab));
+    expect(entries.map((e) => e.kind)).toEqual([
+      'doc.open',
+      'doc.change',
+      'fs.external_change',
+      'doc.open',
+      'doc.save',
+    ]);
+    expect(entries[2]!.data).toMatchObject({
+      old_hash: sha256Hex(textView(tab)),
+      new_hash: sha256Hex(disk),
+      new_content: disk,
+    });
+    expect(saveChecks(entries, 'hw.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a disk version the tab never took after doc.close', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells);
+    wiring.diskChanged('hw.ipynb', null);
+    wiring.closed('hw.ipynb');
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.close', 'fs.external_change']);
+    expect(entries[2]!.data).toMatchObject({
+      operation: 'delete',
+      old_hash: sha256Hex(textView(cells)),
+    });
+  });
+});
+
 describe('NotebookWiring: language (request 9)', () => {
+  it('puts the current language on the doc.open that re-anchors an Overwrite save', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells, 'R');
+    wiring.languageChanged('hw.ipynb', 'python');
+    wiring.diskChanged('hw.ipynb', textView([{ ...cells[0]!, source: 'x = 99' }, cells[1]!]));
+    wiring.saved('hw.ipynb', savedJson(cells));
+    const opens = entries.filter((e) => e.kind === 'doc.open');
+    expect(opens.map((e) => (e.data as { language?: string }).language)).toEqual(['R', 'python']);
+  });
+
   it('records the language on doc.open, and leaves it out when there is none', () => {
     const { entries, wiring } = setup();
     wiring.opened('r.ipynb', cells, 'R');

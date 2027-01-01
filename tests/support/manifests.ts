@@ -20,6 +20,8 @@ export async function signedManifest(opts: {
   course?: TestKey;
   assignmentId?: string;
   filesUnderReview?: string[];
+  /** Overrides for `policy.capture`. */
+  capture?: Record<string, boolean | number>;
 }): Promise<Record<string, unknown>> {
   const course = opts.course ?? (await testKey());
   const certBody = {
@@ -47,6 +49,7 @@ export async function signedManifest(opts: {
         focus_change: true,
         terminal: true,
         heartbeat_interval_ms: 30000,
+        ...opts.capture,
       },
     },
     course_cert: { ...certBody, root_sig: rootSig },

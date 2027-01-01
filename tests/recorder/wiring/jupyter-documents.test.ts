@@ -18,10 +18,13 @@ import { FakeServer } from '../../support/fake-server';
 import {
   FakeCell,
   FakeCellModel,
+  FakeCodeCellModel,
   FakeCellModels,
   FakeContext,
   FakeFile,
+  FakeKernelSession,
   FakeNotebook,
+  FakeRunSignals,
   FakeSelections,
   FakeTracker,
   FakeWidget,
@@ -29,7 +32,7 @@ import {
 } from '../../support/fake-jupyter';
 import type { TimeKeystroke } from '../../../src/recorder/perf/keystroke-timing';
 import { signedManifest, testKey } from '../../support/manifests';
-import { applyDeltas } from '../../support/replay';
+import { applyDeltas, saveChecks } from '../../support/replay';
 
 const noTimers: Timers = { setInterval: () => 0, clearInterval: () => undefined };
 let manifest: Manifest;
@@ -67,10 +70,12 @@ async function setup(roots = ['data100/hw1'], timeKeystroke?: TimeKeystroke) {
   // The saved text per path; an Error makes the read reject, as a failed request would.
   const saved = new Map<string, string | Error>();
   const notRecorded: [string, string][] = [];
+  const runs = new FakeRunSignals();
   const documents = connectJupyterDocuments({
     sessions: () => sessions,
     notebooks,
     editors,
+    runs,
     readSavedText: (path) => {
       const text = saved.get(path);
       return text instanceof Error ? Promise.reject(text) : Promise.resolve(text ?? null);
@@ -88,7 +93,7 @@ async function setup(roots = ['data100/hw1'], timeKeystroke?: TimeKeystroke) {
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
     return parsed.value;
   }
-  return { server, sessions, notebooks, editors, saved, notRecorded, documents, log };
+  return { server, sessions, notebooks, editors, saved, notRecorded, documents, log, runs };
 }
 
 function replay(entries: readonly HashedEnvelope[], path: string): string {
@@ -267,6 +272,25 @@ describe('connectJupyterDocuments: text files', () => {
     expect(kinds(entries).filter((k) => k === 'doc.change')).toHaveLength(13);
     expect(replay(entries, 'util.py')).toBe('def f():\n    return 1\n');
     expect(kinds(await env.log(0))).toEqual(['session.start']);
+  });
+
+  it('records a CRLF file with the line endings its context saves it with', async () => {
+    const env = await setup();
+    // JupyterLab's context loaded `x = 1\r\n` as `x = 1\n`, and remembers the ending.
+    const file = new FakeFile('x = 1\n');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    (context as unknown as { _lineEnding: string })._lineEnding = '\r\n';
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    file.edit([{ retain: 6 }, { insert: 'y = 2\n' }]);
+    env.saved.set('data100/hw1/util.py', 'x = 1\r\ny = 2\r\n');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'doc.change', 'doc.save']);
+    expect(replay(entries, 'util.py')).toBe('x = 1\r\ny = 2\r\n');
+    expect(saveChecks(entries, 'util.py', sha256Hex)).toEqual([true]);
   });
 
   it('still records a save when reading the saved file fails', async () => {
@@ -523,6 +547,273 @@ describe('connectJupyterDocuments: real-time collaboration (decision 6)', () => 
     await context.load();
 
     expect(env.notRecorded).toEqual([]);
+  });
+});
+
+describe('connectJupyterDocuments: cell runs (Task 10)', () => {
+  async function openWithKernel(env: Awaited<ReturnType<typeof setup>>, path: string) {
+    const code = new FakeCell('a', 'code', '1 / 0');
+    const markdown = new FakeCell('b', 'markdown', '## Q1');
+    const context = new FakeContext<SharedNotebookLike>(path, new FakeNotebook([code, markdown]));
+    const kernel = new FakeKernelSession();
+    context.sessionContext = kernel;
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    // The notebook widget's model is the context's model, as in a NotebookPanel.
+    const notebook = { model: context.model };
+    const model = new FakeCodeCellModel('a', code);
+    const run = { notebook, cell: { model } };
+    const render = { notebook, cell: { model: new FakeCodeCellModel('b', markdown) } };
+    return { code, widget, kernel, model, run, render };
+  }
+
+  const PATH = 'data100/hw1/hw1.ipynb';
+  const runs = (entries: readonly HashedEnvelope[]) =>
+    entries.filter((e) => e.kind === 'cell.execute').map((e) => e.data);
+
+  it('records a failed run with the source it was given and no output content', async () => {
+    const env = await setup();
+    const { code, model, run } = await openWithKernel(env, PATH);
+
+    env.runs.executionScheduled.emit(run);
+    code.edit([{ retain: 5 }, { insert: '  # typed while it ran' }]);
+    model.executionCount = 3;
+    model.outputList = [
+      { output_type: 'error', ename: 'ZeroDivisionError', evalue: 'secret', traceback: [] },
+    ];
+    env.runs.executed.emit({ ...run, success: false, error: { errorName: 'ZeroDivisionError' } });
+
+    const entries = await env.log();
+    expect(validateChain(entries).ok).toBe(true);
+    expect(runs(entries)).toMatchObject([
+      {
+        path: 'hw1.ipynb',
+        cell_id: 'a',
+        source_sha256: sha256Hex('1 / 0'),
+        execution_count: 3,
+        status: 'error',
+        error_name: 'ZeroDivisionError',
+        output_count: 1,
+      },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('secret');
+  });
+
+  it('ignores a Markdown cell rendering, which ends without being scheduled', async () => {
+    const env = await setup();
+    const { render } = await openWithKernel(env, PATH);
+    env.runs.executed.emit({ ...render, success: true });
+    expect(runs(await env.log())).toEqual([]);
+  });
+
+  it('records runs a kernel restart cancels as aborted, and only those', async () => {
+    const env = await setup();
+    const { kernel, model, run } = await openWithKernel(env, PATH);
+
+    env.runs.executionScheduled.emit(run);
+    kernel.statusChanged.emit('busy');
+    model.outputList = [{ output_type: 'stream', name: 'stdout', text: 'partial\n' }];
+    kernel.statusChanged.emit('restarting');
+    env.runs.executionScheduled.emit(run);
+    model.outputList = [];
+    kernel.kernelChanged.emit({});
+
+    // Each run is ended by its own signal: the first by the restart, with the partial output.
+    expect(runs(await env.log())).toMatchObject([
+      { cell_id: 'a', status: 'aborted', output_count: 1 },
+      { cell_id: 'a', status: 'aborted', output_count: 0 },
+    ]);
+  });
+
+  it('records Clear All Outputs as one cell.outputs_clear', async () => {
+    const env = await setup();
+    const { run, render } = await openWithKernel(env, PATH);
+    env.runs.outputCleared.emit(run);
+    env.runs.outputCleared.emit(render);
+    await flush();
+    env.runs.outputCleared.emit(run);
+    await flush();
+
+    const clears = (await env.log()).filter((e) => e.kind === 'cell.outputs_clear');
+    expect(clears.map((e) => e.data)).toEqual([
+      { path: 'hw1.ipynb', cell_ids: ['a', 'b'] },
+      { path: 'hw1.ipynb', cell_ids: ['a'] },
+    ]);
+  });
+
+  it('records a run still pending as aborted when the notebook closes, before doc.close', async () => {
+    const env = await setup();
+    const { widget, run } = await openWithKernel(env, PATH);
+    env.runs.executionScheduled.emit(run);
+    env.runs.outputCleared.emit(run);
+    widget.close();
+
+    const entries = await env.log();
+    expect(kinds(entries).slice(-3)).toEqual(['cell.outputs_clear', 'cell.execute', 'doc.close']);
+    expect(runs(entries)).toMatchObject([{ status: 'aborted' }]);
+  });
+
+  it('ignores runs in notebooks outside every assignment folder', async () => {
+    const env = await setup();
+    const { run } = await openWithKernel(env, 'elsewhere/hw1.ipynb');
+    env.runs.executionScheduled.emit(run);
+    env.runs.executed.emit({ ...run, success: true });
+    expect(kinds(await env.log())).toEqual(['session.start']);
+  });
+
+  it('stops listening to runs and the kernel on dispose', async () => {
+    const env = await setup();
+    const { kernel } = await openWithKernel(env, PATH);
+    env.documents.dispose();
+    expect(env.runs.executionScheduled.listeners).toBe(0);
+    expect(env.runs.executed.listeners).toBe(0);
+    expect(env.runs.outputCleared.listeners).toBe(0);
+    expect(kernel.statusChanged.listeners).toBe(0);
+    expect(kernel.kernelChanged.listeners).toBe(0);
+  });
+});
+
+describe('connectJupyterDocuments: the tab loads its disk version (Task 6.4)', () => {
+  const nbJson = (cells: { id: string; cell_type: string; source: string }[]): string =>
+    JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+
+  async function openNotebook(env: Awaited<ReturnType<typeof setup>>) {
+    const cells = [new FakeCell('a', 'code', 'x = 1'), new FakeCell('b', 'markdown', '## Q1')];
+    const notebook = new FakeNotebook(cells);
+    const context = new FakeContext<SharedNotebookLike>('data100/hw1/hw1.ipynb', notebook);
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    return { cells, notebook, context, widget };
+  }
+
+  it('records a notebook Revert as one fs.external_change, and the log replays to its saves', async () => {
+    const env = await setup();
+    const { cells, notebook, context } = await openNotebook(env);
+    cells[0]!.edit([{ retain: 5 }, { insert: '0' }]);
+    const tabView = textView([
+      { id: 'a', cell_type: 'code', source: 'x = 10' },
+      { id: 'b', cell_type: 'markdown', source: '## Q1' },
+    ]);
+    const disk = [
+      { id: 'a', cell_type: 'code' as const, source: 'x = 2' },
+      { id: 'c', cell_type: 'code' as const, source: 'print(x)' },
+    ];
+    // Every cell is a new object after a load, as with JupyterLab's fromJSON.
+    context.loadsOnRevert = () =>
+      notebook.setCells(disk.map((c) => new FakeCell(c.id, c.cell_type, c.source)));
+    await context.revert!();
+    notebook.cells[1]!.edit([{ retain: 8 }, { insert: '!' }]);
+    const after = [disk[0]!, { ...disk[1]!, source: 'print(x)!' }];
+    env.saved.set('data100/hw1/hw1.ipynb', nbJson(after));
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual([
+      'session.start',
+      'doc.open',
+      'doc.change',
+      'fs.external_change',
+      'doc.change',
+      'doc.save',
+    ]);
+    expect(entries[3]!.data).toMatchObject({
+      path: 'hw1.ipynb',
+      operation: 'modify',
+      old_hash: sha256Hex(tabView),
+      new_hash: sha256Hex(textView(disk)),
+      new_content: textView(disk),
+    });
+    expect(saveChecks(entries, 'hw1.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('does not record the save that a dialog Revert finishes: nothing was written', async () => {
+    const env = await setup();
+    const { notebook, context } = await openNotebook(env);
+    context.loadsOnRevert = () => notebook.setCells([new FakeCell('a', 'code', 'from disk')]);
+    context.saveState.emit('started');
+    await context.revert!();
+    context.saveState.emit('completed');
+    await flush();
+    // The next real save is recorded again.
+    env.saved.set(
+      'data100/hw1/hw1.ipynb',
+      nbJson([{ id: 'a', cell_type: 'code', source: 'from disk' }]),
+    );
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'fs.external_change', 'doc.save']);
+    expect(saveChecks(entries, 'hw1.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a text file Revert as one fs.external_change, then edits against the disk text', async () => {
+    const env = await setup();
+    const file = new FakeFile('tab text\n');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    context.loadsOnRevert = () => file.setSource('disk text\n');
+    await context.revert!();
+    file.edit([{ retain: 10 }, { insert: 'more' }]);
+    env.saved.set('data100/hw1/util.py', 'disk text\nmore');
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual([
+      'session.start',
+      'doc.open',
+      'fs.external_change',
+      'doc.change',
+      'doc.save',
+    ]);
+    expect(entries[2]!.data).toMatchObject({
+      old_hash: sha256Hex('tab text\n'),
+      new_hash: sha256Hex('disk text\n'),
+    });
+    expect(saveChecks(entries, 'util.py', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a whole-text replacement outside a revert as the student’s edit', async () => {
+    const env = await setup();
+    const file = new FakeFile('old');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    file.setSource('pasted over everything');
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'doc.change']);
+  });
+
+  it('records nothing when the disk version is what the tab already had', async () => {
+    const env = await setup();
+    const { cells, notebook, context } = await openNotebook(env);
+    context.loadsOnRevert = () =>
+      notebook.setCells(cells.map((c) => new FakeCell(c.id, c.cell_type, c.getSource())));
+    await context.revert!();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open']);
+  });
+
+  it('puts the context’s own revert back when the document closes', async () => {
+    const env = await setup();
+    const { context, widget } = await openNotebook(env);
+    const own = (context as { revert?: unknown }).revert;
+    expect(own).toBeTypeOf('function');
+    widget.close();
+    expect(context.revert).not.toBe(own);
+    // The fake's own arrow is restored: calling it records nothing.
+    await context.revert!();
+    expect(kinds(await env.log())).toEqual(['session.start', 'doc.open', 'doc.close']);
   });
 });
 

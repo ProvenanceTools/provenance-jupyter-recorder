@@ -27,3 +27,32 @@ export function applyDeltas(content: string, deltas: readonly DocChangeDelta[]):
   }
   return result;
 }
+
+/**
+ * Replays one path's doc.* and fs.external_change entries as the analyzer reconstructs a file,
+ * and reports, for each doc.save, whether its hash matches the reconstructed content. A doc.open
+ * or an external change replaces the content; a delete empties it.
+ */
+export function saveChecks(
+  entries: readonly { kind: string; data: unknown }[],
+  path: string,
+  hash: (text: string) => string,
+): boolean[] {
+  let content = '';
+  const checks: boolean[] = [];
+  for (const { kind, data } of entries) {
+    const d = data as {
+      path?: string;
+      content?: string;
+      new_content?: string;
+      sha256?: string;
+      deltas?: DocChangeDelta[];
+    };
+    if (d.path !== path) continue;
+    if (kind === 'doc.open') content = d.content ?? '';
+    else if (kind === 'doc.change') content = applyDeltas(content, d.deltas ?? []);
+    else if (kind === 'fs.external_change') content = d.new_content ?? '';
+    else if (kind === 'doc.save') checks.push(hash(content) === d.sha256);
+  }
+  return checks;
+}
