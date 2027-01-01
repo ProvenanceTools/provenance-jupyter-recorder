@@ -1,0 +1,102 @@
+{
+  "note": "A notebook's language, so a reader can highlight each code cell. doc.open carries language on notebook opens (metadata.language_info.name, falling back to metadata.kernelspec.language), verbatim; omitted when the notebook names none. A kernel switch emits doc.language { path, language }, which replaces it for later readers of that path. doc.language is a FLOOR kind: see capture-policy.json.",
+  "cell_magic_note": "Per-cell overrides (%%R, %%sql, %%bash on a cell's first line) are NOT recorded: the first line is already in the log as source, and readers apply it.",
+  "null_note": "doc.language uses an explicit null for a kernel that reports no language. It must be emitted, not omitted: omitting it changes the canonical bytes and the chain hash.",
+  "fallback_note": "A notebook with no recorded language (every log from before this field) is read as Python.",
+  "cases": [
+    {
+      "name": "open_with_language",
+      "note": "A notebook opened under an R kernel.",
+      "data": {
+        "path": "hw1.ipynb",
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "line_count": 1,
+        "content": "{}",
+        "language": "R"
+      },
+      "canonical_json": "{\"content\":\"{}\",\"language\":\"R\",\"line_count\":1,\"path\":\"hw1.ipynb\",\"sha256\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 0,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "doc.open",
+        "data": {
+          "path": "hw1.ipynb",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "line_count": 1,
+          "content": "{}",
+          "language": "R"
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "095cba1eb875049a36a8b11edf40b593b30ae985ea988198e86a6f0de5d42525"
+    },
+    {
+      "name": "open_without_language",
+      "note": "A notebook naming no language: the field is omitted.",
+      "data": {
+        "path": "hw1.ipynb",
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "line_count": 1,
+        "content": "{}"
+      },
+      "canonical_json": "{\"content\":\"{}\",\"line_count\":1,\"path\":\"hw1.ipynb\",\"sha256\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 0,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "doc.open",
+        "data": {
+          "path": "hw1.ipynb",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "line_count": 1,
+          "content": "{}"
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "fdadd8c1bb17fb7efdd612f22b48354a155f68cea22de6494f169fd3b8036f4d"
+    },
+    {
+      "name": "switch_to_language",
+      "note": "The student switched to a Julia kernel.",
+      "data": {
+        "path": "hw1.ipynb",
+        "language": "julia"
+      },
+      "canonical_json": "{\"language\":\"julia\",\"path\":\"hw1.ipynb\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 0,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "doc.language",
+        "data": {
+          "path": "hw1.ipynb",
+          "language": "julia"
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "ff493f34522f7b974b83608aaed5726bc4c14c3b56cb8d900f02d51f31359ca5"
+    },
+    {
+      "name": "switch_to_unknown",
+      "note": "The new kernel reports no language: explicit null.",
+      "data": {
+        "path": "hw1.ipynb",
+        "language": null
+      },
+      "canonical_json": "{\"language\":null,\"path\":\"hw1.ipynb\"}",
+      "envelope": {
+        "seq": 0,
+        "t": 0,
+        "wall": "2026-01-01T00:00:00.000Z",
+        "kind": "doc.language",
+        "data": {
+          "path": "hw1.ipynb",
+          "language": null
+        }
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "49d13d9a591a9e9019b5746cc395dde9ab7471095bf20a7b4266bb48a607a9b8"
+    }
+  ]
+}

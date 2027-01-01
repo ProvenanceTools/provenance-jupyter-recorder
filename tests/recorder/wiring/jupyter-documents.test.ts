@@ -18,10 +18,13 @@ import { FakeServer } from '../../support/fake-server';
 import {
   FakeCell,
   FakeCellModel,
+  FakeCodeCellModel,
   FakeCellModels,
   FakeContext,
   FakeFile,
+  FakeKernelSession,
   FakeNotebook,
+  FakeRunSignals,
   FakeSelections,
   FakeTracker,
   FakeWidget,
@@ -67,10 +70,12 @@ async function setup(roots = ['data100/hw1'], timeKeystroke?: TimeKeystroke) {
   // The saved text per path; an Error makes the read reject, as a failed request would.
   const saved = new Map<string, string | Error>();
   const notRecorded: [string, string][] = [];
+  const runs = new FakeRunSignals();
   const documents = connectJupyterDocuments({
     sessions: () => sessions,
     notebooks,
     editors,
+    runs,
     readSavedText: (path) => {
       const text = saved.get(path);
       return text instanceof Error ? Promise.reject(text) : Promise.resolve(text ?? null);
@@ -88,7 +93,7 @@ async function setup(roots = ['data100/hw1'], timeKeystroke?: TimeKeystroke) {
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
     return parsed.value;
   }
-  return { server, sessions, notebooks, editors, saved, notRecorded, documents, log };
+  return { server, sessions, notebooks, editors, saved, notRecorded, documents, log, runs };
 }
 
 function replay(entries: readonly HashedEnvelope[], path: string): string {
@@ -545,6 +550,130 @@ describe('connectJupyterDocuments: real-time collaboration (decision 6)', () => 
   });
 });
 
+describe('connectJupyterDocuments: cell runs (Task 10)', () => {
+  async function openWithKernel(env: Awaited<ReturnType<typeof setup>>, path: string) {
+    const code = new FakeCell('a', 'code', '1 / 0');
+    const markdown = new FakeCell('b', 'markdown', '## Q1');
+    const context = new FakeContext<SharedNotebookLike>(path, new FakeNotebook([code, markdown]));
+    const kernel = new FakeKernelSession();
+    context.sessionContext = kernel;
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    // The notebook widget's model is the context's model, as in a NotebookPanel.
+    const notebook = { model: context.model };
+    const model = new FakeCodeCellModel('a', code);
+    const run = { notebook, cell: { model } };
+    const render = { notebook, cell: { model: new FakeCodeCellModel('b', markdown) } };
+    return { code, widget, kernel, model, run, render };
+  }
+
+  const PATH = 'data100/hw1/hw1.ipynb';
+  const runs = (entries: readonly HashedEnvelope[]) =>
+    entries.filter((e) => e.kind === 'cell.execute').map((e) => e.data);
+
+  it('records a failed run with the source it was given and no output content', async () => {
+    const env = await setup();
+    const { code, model, run } = await openWithKernel(env, PATH);
+
+    env.runs.executionScheduled.emit(run);
+    code.edit([{ retain: 5 }, { insert: '  # typed while it ran' }]);
+    model.executionCount = 3;
+    model.outputList = [
+      { output_type: 'error', ename: 'ZeroDivisionError', evalue: 'secret', traceback: [] },
+    ];
+    env.runs.executed.emit({ ...run, success: false, error: { errorName: 'ZeroDivisionError' } });
+
+    const entries = await env.log();
+    expect(validateChain(entries).ok).toBe(true);
+    expect(runs(entries)).toMatchObject([
+      {
+        path: 'hw1.ipynb',
+        cell_id: 'a',
+        source_sha256: sha256Hex('1 / 0'),
+        execution_count: 3,
+        status: 'error',
+        error_name: 'ZeroDivisionError',
+        output_count: 1,
+      },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('secret');
+  });
+
+  it('ignores a Markdown cell rendering, which ends without being scheduled', async () => {
+    const env = await setup();
+    const { render } = await openWithKernel(env, PATH);
+    env.runs.executed.emit({ ...render, success: true });
+    expect(runs(await env.log())).toEqual([]);
+  });
+
+  it('records runs a kernel restart cancels as aborted, and only those', async () => {
+    const env = await setup();
+    const { kernel, model, run } = await openWithKernel(env, PATH);
+
+    env.runs.executionScheduled.emit(run);
+    kernel.statusChanged.emit('busy');
+    model.outputList = [{ output_type: 'stream', name: 'stdout', text: 'partial\n' }];
+    kernel.statusChanged.emit('restarting');
+    env.runs.executionScheduled.emit(run);
+    model.outputList = [];
+    kernel.kernelChanged.emit({});
+
+    // Each run is ended by its own signal: the first by the restart, with the partial output.
+    expect(runs(await env.log())).toMatchObject([
+      { cell_id: 'a', status: 'aborted', output_count: 1 },
+      { cell_id: 'a', status: 'aborted', output_count: 0 },
+    ]);
+  });
+
+  it('records Clear All Outputs as one cell.outputs_clear', async () => {
+    const env = await setup();
+    const { run, render } = await openWithKernel(env, PATH);
+    env.runs.outputCleared.emit(run);
+    env.runs.outputCleared.emit(render);
+    await flush();
+    env.runs.outputCleared.emit(run);
+    await flush();
+
+    const clears = (await env.log()).filter((e) => e.kind === 'cell.outputs_clear');
+    expect(clears.map((e) => e.data)).toEqual([
+      { path: 'hw1.ipynb', cell_ids: ['a', 'b'] },
+      { path: 'hw1.ipynb', cell_ids: ['a'] },
+    ]);
+  });
+
+  it('records a run still pending as aborted when the notebook closes, before doc.close', async () => {
+    const env = await setup();
+    const { widget, run } = await openWithKernel(env, PATH);
+    env.runs.executionScheduled.emit(run);
+    env.runs.outputCleared.emit(run);
+    widget.close();
+
+    const entries = await env.log();
+    expect(kinds(entries).slice(-3)).toEqual(['cell.outputs_clear', 'cell.execute', 'doc.close']);
+    expect(runs(entries)).toMatchObject([{ status: 'aborted' }]);
+  });
+
+  it('ignores runs in notebooks outside every assignment folder', async () => {
+    const env = await setup();
+    const { run } = await openWithKernel(env, 'elsewhere/hw1.ipynb');
+    env.runs.executionScheduled.emit(run);
+    env.runs.executed.emit({ ...run, success: true });
+    expect(kinds(await env.log())).toEqual(['session.start']);
+  });
+
+  it('stops listening to runs and the kernel on dispose', async () => {
+    const env = await setup();
+    const { kernel } = await openWithKernel(env, PATH);
+    env.documents.dispose();
+    expect(env.runs.executionScheduled.listeners).toBe(0);
+    expect(env.runs.executed.listeners).toBe(0);
+    expect(env.runs.outputCleared.listeners).toBe(0);
+    expect(kernel.statusChanged.listeners).toBe(0);
+    expect(kernel.kernelChanged.listeners).toBe(0);
+  });
+});
+
 describe('connectJupyterDocuments: the tab loads its disk version (Task 6.4)', () => {
   const nbJson = (cells: { id: string; cell_type: string; source: string }[]): string =>
     JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
@@ -685,5 +814,60 @@ describe('connectJupyterDocuments: the tab loads its disk version (Task 6.4)', (
     // The fake's own arrow is restored: calling it records nothing.
     await context.revert!();
     expect(kinds(await env.log())).toEqual(['session.start', 'doc.open', 'doc.close']);
+  });
+});
+
+describe('connectJupyterDocuments: notebook language (request 9)', () => {
+  async function openWith(
+    env: Awaited<ReturnType<typeof setup>>,
+    metadata: Record<string, unknown>,
+  ) {
+    const notebook = new FakeNotebook([new FakeCell('a', 'code', 'x <- 1')], metadata);
+    const context = new FakeContext<SharedNotebookLike>('data100/hw1/hw1.ipynb', notebook);
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    return { notebook, widget };
+  }
+
+  const languages = (entries: readonly HashedEnvelope[]) =>
+    entries
+      .filter((e) => e.kind === 'doc.open' || e.kind === 'doc.language')
+      .map((e) => [e.kind, (e.data as { language?: string | null }).language]);
+
+  it('records a kernel switch the way JupyterLab rewrites the metadata', async () => {
+    const env = await setup();
+    const { notebook } = await openWith(env, {
+      kernelspec: { name: 'python3', language: 'python' },
+      language_info: { name: 'python', version: '3.12' },
+    });
+    // The kernel's own restart rewrites the same language: nothing to record.
+    notebook.setMetadata('language_info', { name: 'python', version: '3.12' });
+    // Switching to Julia: the spec first, then the kernel's info reply.
+    notebook.setMetadata('kernelspec', { name: 'julia-1.10', language: 'julia' });
+    notebook.setMetadata('language_info', { name: 'julia', version: '1.10' });
+    // A kernel that reports no language.
+    notebook.setMetadata('kernelspec', { name: 'odd' });
+    notebook.setMetadata('language_info', {});
+
+    expect(languages(await env.log())).toEqual([
+      ['doc.open', 'python'],
+      ['doc.language', 'julia'],
+      ['doc.language', null],
+    ]);
+  });
+
+  it('leaves the language out of doc.open when the notebook names none', async () => {
+    const env = await setup();
+    await openWith(env, {});
+    const open = (await env.log()).find((e) => e.kind === 'doc.open')!;
+    expect('language' in open.data).toBe(false);
+  });
+
+  it('stops listening to the metadata when the notebook closes', async () => {
+    const env = await setup();
+    const { notebook, widget } = await openWith(env, {});
+    widget.close();
+    expect(notebook.metadataChanged.listeners).toBe(0);
   });
 });

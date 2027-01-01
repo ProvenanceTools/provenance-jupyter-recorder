@@ -4,9 +4,10 @@
  * The plugin has no settings, so it has no settings schema: students get no knobs to change.
  * On start it activates recording for every verified assignment folder
  * under the server root, records edits, cursor moves and selections in notebooks and text files
- * in those folders, records window focus changes, terminals opened in those folders and the
- * installed extensions, records changes on disk to reviewed files that are not open in a tab,
- * shows a "Provenance: recording" status item, and ends the sessions when the page closes.
+ * in those folders, and cell runs and output clears in those notebooks, records window focus
+ * changes, terminals opened in those folders and the installed extensions, records changes on
+ * disk to reviewed files that are not open in a tab, shows a "Provenance: recording" status
+ * item, and ends the sessions when the page closes.
  *
  * Pastes are detected from three signals (paste-assembly.ts).
  *
@@ -21,7 +22,7 @@ import type { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/applica
 import { IEditorTracker } from '@jupyterlab/fileeditor';
 import { Notification } from '@jupyterlab/apputils';
 import { PageConfig } from '@jupyterlab/coreutils';
-import { INotebookTracker } from '@jupyterlab/notebook';
+import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook';
 import { IStatusBar } from '@jupyterlab/statusbar';
 import { Widget } from '@lumino/widgets';
 import packageJson from '../package.json';
@@ -132,6 +133,7 @@ async function start(
     sessions: () => outcome.registry.all(),
     notebooks,
     editors,
+    runs: NotebookActions,
     // Only the browser check turns this on (scripts/browser-keystroke-check.mjs).
     timeKeystroke: keystrokeTimer(timingRequested(globalThis), performance),
     onNotRecorded: (path, reason) => {

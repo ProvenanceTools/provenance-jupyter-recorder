@@ -20,6 +20,7 @@ from .extension import ExtensionHashHandler, ExtensionsHandler
 from .files import FileWriteHandler, ManifestsHandler
 from .log import LogAppendHandler
 from .seal import SealHashHandler, SealScanHandler
+from .seal_write import GitAttributesHandler, SealWriteHandler
 from .terminals import TerminalsHandler
 from .watch import WatchHandler, WatchService
 
@@ -61,6 +62,8 @@ def setup_handlers(
             (url_path_join(base, "files", "write"), FileWriteHandler, root),
             (url_path_join(base, "seal", "scan"), SealScanHandler, root),
             (url_path_join(base, "seal", "hash"), SealHashHandler, root),
+            (url_path_join(base, "seal", "write"), SealWriteHandler, root),
+            (url_path_join(base, "seal", "gitattributes"), GitAttributesHandler, root),
             (url_path_join(base, "host"), HostHandler),
             (url_path_join(base, "extensions"), ExtensionsHandler, {"inventory": inventory}),
             (url_path_join(base, "extension-hash"), ExtensionHashHandler, {"installed": installed}),
