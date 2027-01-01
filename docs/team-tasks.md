@@ -258,8 +258,9 @@ assignment are rare; under A′ they fall back to two sessions, which are valid 
   tab holds its own copy of a notebook and JupyterLab saves last-writer-wins, with an
   Overwrite/Revert dialog. Both copies' edits go into the one chain, but the format has no field
   saying which tab an edit came from, so replay can't separate two diverging copies. How to
-  represent this, and whether it needs a format change (a monorepo request), is decided when 7.6
-  is built.
+  represent this: the plan (2026-12-31) is a tab id on every document event, so the analyzer
+  replays and shows each copy separately (`hw1.ipynb (tab 1)`, `(tab 2)`), switching by time.
+  That is a format change, asked as request 22 in `monorepo-owner-requests.md`.
 - **A frozen owner.** A browser can freeze a hidden tab that still holds the lock. A forwarding
   tab that gets no acknowledgements for a few seconds takes the lock (`steal`), which ends that
   session and starts a linked one. Needs testing in Chrome, Firefox and Safari.
