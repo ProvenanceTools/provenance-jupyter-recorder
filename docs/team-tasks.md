@@ -16,9 +16,9 @@ things stand see [`project-status.md`](project-status.md).
 > **Group work is a separate future project,** not part of the v1 tasks. See
 > [Group work](#group-work-a-separate-future-project).
 
-> [!WARNING]
-> **Needs the project lead:** the same assignment open in several browser tabs. See
-> [Several tabs](#needs-the-project-lead-the-same-assignment-open-in-several-tabs).
+> [!NOTE]
+> **Several browser tabs: decided 2026-12-31 (A′).** See
+> [Several tabs](#decided-the-same-assignment-open-in-several-tabs).
 
 ## Before you start
 
@@ -63,7 +63,7 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 5.3 | Record plain text files | M | 5.1 | — | — (done in #48) |
 | 5.4 | Refuse to record while real-time collaboration is on (decision 6) | S | 5.2 | — | #51, done in #74 |
 | 5.5 | Record each code cell's language (decision 19) | S | 5.2 | Monorepo PR #52 (request 9); draft #95 | #55 |
-| 6.1 | Heartbeats that survive hidden tabs | M | — | **Several tabs (project lead)** | #22 |
+| 6.1 | Heartbeats that survive hidden tabs | M | — | Several tabs (A′, decided) | #22 |
 | 6.2 | Focus and selection events | S | 5.2, 5.3 | — | #23, done in #66 |
 | 6.0 | Import VS Code recorder helpers from the submodule (decision 7) | S | — | — | #52, done in #65 and #69 |
 | 6.3 | Paste detection | L | 5.2, 5.3, 6.0 | — | #24, done in #96 |
@@ -71,10 +71,10 @@ Sizes: **S** is under a day, **M** is a few days, **L** is a week or more.
 | 6.5 | Check DataHub idle shutdown | S | — | DataHub server | #26; routes fixed in #73, the DataHub check is still open |
 | 7.1 | `.slog.meta` and atomic writes | M | — | — | #27, done in #67 |
 | 7.2 | Signed checkpoints | M | 7.1 | — | #28, done in #78 |
-| 7.3 | Chain recovery after a reload | M | 7.1 | **Several tabs (project lead)** | #29 |
+| 7.3 | Chain recovery after a reload | M | 7.1 | Several tabs (A′, decided) | #29 |
 | 7.4 | Rolling seal and `extension_hash` | L | 7.2 | Monorepo request 3 (#48); the Python hash is in draft #91 | #30 |
-| 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | **Several tabs (project lead)** | #31 |
-| 7.6 | One session across browser tabs | M | — | **Several tabs (project lead)** | #32 |
+| 7.5 | Save, flush and seal on every cell run | S | 5.2, 7.4 | Several tabs (A′, decided) | #31 |
+| 7.6 | One session across browser tabs | M | — | Several tabs (A′, decided) | #32 |
 | 7.7 | Degraded mode and status item | M | — | — | #33, done in #84 and #86 |
 | 7.8 | Remove the seal-command stubs | S | — | — | #34, done in #68 |
 | 8.1 | Terminal commands | M | 5.1 | — | #35, done: `terminal.open` in #85, `terminal.command` (bash) in #109 to #111 |
@@ -204,11 +204,12 @@ Outreach that is not code is at the end.
 - **2.11 was declined (2026-12-27)** by the project leaders: another extension already does
   honeypot detection. Nothing about honeypots is built.
 
-## Needs the project lead: the same assignment open in several tabs
+## Decided: the same assignment open in several tabs
 
-> [!WARNING]
-> **An open question for the project owner to discuss with the project lead.** Task 7.6 (#32) is
-> blocked until it is decided. Do not pick an approach inside the task.
+> [!NOTE]
+> **Decided 2026-12-31 by the project owner: A′.** One tab owns the session; the other tabs
+> forward their events to it, so the edits from every tab are combined into one session and one
+> chain. This includes two tabs editing the same file. Tasks 6.1, 7.3, 7.5 and 7.6 are unblocked.
 
 **The situation.** A student can easily have the same JupyterLab open in two browser tabs. Each
 tab runs its own copy of the extension, so today **each tab starts its own session**, with its own
@@ -229,10 +230,42 @@ any edit (the granularity rule).
 | B. A session per tab (today) | No change | Recorded | Overlapping sessions; possible misleading flags |
 | C. A server-side lease | The server picks the tab that writes; the others send events through the server | Recorded | Also covers two different browsers, with more moving parts |
 
-**Recommendation: A′.** It keeps every edit and one clean session. Two different browsers on one
+**Decision: A′.** It keeps every edit and one clean session. Two different browsers on one
 assignment are rare; under A′ they fall back to two sessions, which are valid but overlapping.
 
-**Tasks blocked until this is decided:**
+**How A′ works (the design for 7.6):**
+
+- **Owner.** Each tab asks for a Web Lock named after the assignment. The tab holding it owns
+  the session: it writes the log and meta, signs checkpoints and rolls the seal. The browser
+  releases the lock when the tab closes or crashes.
+- **Forwarding.** Every tab keeps its own wiring (the three paste signals only exist in the tab
+  where the paste happens) and sends finished payloads over `BroadcastChannel`. The owner emits
+  them through `session-host.ts`.
+- **Time.** A forwarding tab stamps each event at capture with `performance.timeOrigin +
+  performance.now()`; the owner converts it to `t` and `wall`, keeping `t` monotonic.
+- **Delivery.** Per-tab sequence numbers, acknowledged by the owner; anything unacknowledged is
+  sent again, including to a new owner.
+- **Cell runs (7.5).** The tab that runs the cell saves its own notebook; the owner flushes the
+  log and rolls the seal.
+- **Takeover (7.3).** When the owner closes, the next tab gets the lock and starts a new session
+  whose `prev_session_id` names the old one.
+- **Heartbeats and focus (6.1).** Only the owner logs heartbeats. Focus means any tab of the
+  assignment is focused.
+
+**Still to settle inside 7.6 (not blockers):**
+
+- **The same file in two tabs.** Without real-time collaboration (off for v1, decision 6), each
+  tab holds its own copy of a notebook and JupyterLab saves last-writer-wins, with an
+  Overwrite/Revert dialog. Both copies' edits go into the one chain, but the format has no field
+  saying which tab an edit came from, so replay can't separate two diverging copies. How to
+  represent this: the plan (2026-12-31) is a tab id on every document event, so the analyzer
+  replays and shows each copy separately (`hw1.ipynb (tab 1)`, `(tab 2)`), switching by time.
+  That is a format change, asked as request 22 in `monorepo-owner-requests.md`.
+- **A frozen owner.** A browser can freeze a hidden tab that still holds the lock. A forwarding
+  tab that gets no acknowledgements for a few seconds takes the lock (`steal`), which ends that
+  session and starts a linked one. Needs testing in Chrome, Firefox and Safari.
+
+**Tasks this unblocks:**
 
 | Task | Why |
 | --- | --- |
@@ -243,10 +276,8 @@ assignment are rare; under A′ they fall back to two sessions, which are valid 
 
 9.1 (#40) inherits the block through these. Other tasks work within one session either way.
 
-**Questions for the project lead:**
-
-1. Is A′ acceptable, or do two different browsers need C?
-2. How should the analyzer treat overlapping sessions from one student in the meantime?
+**Still open for the analyzer:** how it should treat overlapping sessions from one student (two
+browsers under A′, and logs recorded before 7.6 ships).
 
 ## Group work: a separate future project
 
@@ -435,10 +466,9 @@ the notebook if it has unsaved changes, flush the log and roll the seal, so Otte
 current files. Test the race with Otter's export cell.
 
 **7.6 One session across browser tabs.** Two tabs on the same server currently start two
-sessions. `src/recorder/session/tab-ownership.ts` (stub). **Blocked until the project lead
-decides;** see [Several tabs](#needs-the-project-lead-the-same-assignment-open-in-several-tabs)
-for the options. The recommendation is A′: one tab owns the session, the others forward their
-events to it.
+sessions. `src/recorder/session/tab-ownership.ts` (stub). **Decided 2026-12-31: A′,** one tab
+owns the session and the others forward their events to it; see
+[Several tabs](#decided-the-same-assignment-open-in-several-tabs) for the design.
 
 **7.7 Degraded mode and status item.** Report a failed disk or write without stopping recording,
 and show a "Provenance: recording" status item.
@@ -576,7 +606,7 @@ These are for the project owner, but anyone can help draft them.
 | Item | Status |
 | --- | --- |
 | Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) (requests 1 to 13; ready to send); also ask about B7 (`'jupyterlab'` in `HostInfo.editor`) and Task 2 as a whole (epic #10) | Not sent |
-| Ask the project lead about decision 18 (several tabs) | Not sent |
+| Decision 18 (several tabs) | Decided by the project owner, 2026-12-31: A′ |
 | The line-ending finding | Confirmed by the project lead, 2026-12-04 |
 | Email Data 100 at `data100.instructors@berkeley.edu` (questions in `project-status.md`) | Not sent |
 | Find contacts for Data 101 and 102 | Not started |

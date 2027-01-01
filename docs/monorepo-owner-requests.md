@@ -47,6 +47,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
 | 20 | A rolling-manifest vector with `role` | Vectors | Add the vector | Byte-for-byte checks of every recorder's rolling seal |
 | 21 | A `.gitattributes` link reads as protective | Recorder bug (VS Code) | Fix, or tell us it is intended | No silent loss of the end-of-line protection |
+| 22 | One file open in several browser tabs | **Format change** and analyzer | Approve the fields and events, or propose others; own the analyzer side | Clean replay when a student edits one notebook in two tabs (`provjup` 7.6) |
 
 ### Questions that need your answer
 
@@ -69,6 +70,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 10. **Request 16:** should check 7 seed its replay from `new_content`?
 11. **Request 20:** will you add a rolling-manifest vector whose files carry `role`?
 12. **Request 21:** should VS Code report a linked `.gitattributes` as not protective?
+13. **Request 22:** may log-core gain an optional `tab` field and the four events below? Who
+    builds the analyzer side, and in what order?
 
 ---
 
@@ -903,6 +906,152 @@ the logs are unprotected, with no warning.
 through the link is intended, tell us, and `provjup` will match it. It is a small recorder change
 and no format change. **Unblocks:** the two recorders agreeing, and no silent loss of the
 protection.
+
+---
+
+## 22. One file open in several browser tabs
+
+For `provjup` task 7.6 (#32). **This is a format change, so nothing is built until you approve
+it.** The project owner decided the tab design (decision 18) on 2026-12-31 and asked for this
+request.
+
+**Background: what JupyterLab does.** Without real-time collaboration (off for v1, decision 6),
+each browser tab holds its own in-memory copy of a file. Nothing syncs two copies of the same
+file, and neither tab notices the other until it saves. Before saving, a tab compares the disk
+file with what it last loaded (a content hash if the server gives one, otherwise the modified
+time). If they differ, it shows a **File Changed** dialog:
+- **Overwrite:** the tab's whole copy replaces the disk.
+- **Revert:** the tab drops its unsaved edits and loads the disk version.
+- **Cancel:** nothing is written; the tab keeps its edits and stays unsaved. The dialog returns at
+  the next save or autosave (every 120 s).
+
+The file on disk is therefore always one tab's complete copy, never a merge.
+
+**The decision (A′).** One browser holds one session per assignment. The first tab takes a Web
+Lock and owns the session: it alone writes the log and meta, signs checkpoints and rolls the
+seal. Other tabs keep their own wiring (the three paste signals only exist in the tab where the
+paste happens) and forward finished payloads to the owner, which emits them through its
+session-host. Forwarding tabs never hash, sign or canonicalize. If the owner closes, the next tab
+takes the lock and starts a new session linked by `prev_session_id`.
+
+**The problem this request solves.** When two tabs edit the same file, their `doc.change` events
+interleave in one chain under one `path`. Each edit's offsets refer to its own tab's copy, so
+replaying them onto one document produces text neither tab ever had. The log has no field
+saying which copy an edit belongs to. (`doc.open.view` already exists and means the notebook
+text view, so it can't be reused.)
+
+### Format changes (log-core)
+
+**1. An optional `tab` field** on every event about a document:
+`doc.open`, `doc.change`, `doc.save`, `doc.close`, `doc.language`, `paste`, `selection.change`,
+`cell.execute`, `cell.outputs_clear` and `fs.external_change`.
+- A short random id generated when the browser tab loads (for example 8 hex characters). It
+  stays the same when the owner changes, so one tab keeps one id across linked sessions. A reload
+  is a new tab with a new id, since its copies are reloaded from disk.
+- `provjup` writes it on every such event once 7.6 ships. It is absent in older logs and in other
+  recorders' logs, and the analyzer treats an absent `tab` as one default tab.
+- The viewer labels tabs by first appearance: `hw1.ipynb (tab 1)`, `hw1.ipynb (tab 2)`.
+
+**2. `tab.open { tab }`** when a browser tab joins the session, and **`tab.close { tab, reason }`**
+when it leaves. `reason` is one of `closed` (the page went away), `reloaded`, or `took_over` (the
+tab became the owner of a new session). These give the viewer each tab's lifetime, and tell the
+analyzer when a copy stopped existing.
+
+**3. A tab on `focus.change`**, plus **`doc.activate { path, tab }`** for switching tabs.
+- `focus.change` gains an optional `tab`: which browser tab gained or lost focus. Today the event
+  means the window, and with several tabs "the window" is ambiguous.
+- `doc.activate` is new: the document the student is looking at changed, either by switching
+  browser tabs or by switching document tabs inside JupyterLab. The viewer uses it to follow the
+  copy the student was working in at each moment. No recorder logs this today; VS Code could
+  use it too.
+
+**4. `doc.save_conflict { path, tab, choice, disk_sha256 }`**, with `choice` one of `overwrite`,
+`revert` or `cancel`, when the student answers the File Changed dialog.
+- Today Overwrite and Revert are inferred from the event sequences agreed in request 15, and
+  Cancel leaves no trace. An explicit event lets the viewer say "tab 2 overwrote tab 1's save", and
+  records a Cancel, which otherwise looks like nothing happened.
+- `disk_sha256` is the disk version the tab was shown, so the analyzer can name which tab's save
+  it was.
+- The request 15 sequences stay as they are: this event is added before them and replaces none.
+- `provjup` sees Revert and Overwrite today. A Cancel shows up as a save that starts and never
+  completes; we will confirm that in live JupyterLab before relying on it.
+
+**5. `doc.close` gains optional `discarded: true`** when a tab closes a file with unsaved edits
+thrown away (JupyterLab's close dialog answered Discard, or the browser tab closed with unsaved
+edits). The analyzer then knows those edits never reached the disk.
+
+**Also for log-core:**
+- capture-policy entries for the new kinds. We propose that `tab.open`, `tab.close` and
+  `doc.save_conflict` are critical, so they survive degraded mode, and that `doc.activate` follows
+  `focus_change`;
+- conformance vectors for the new shapes, exported by `make vectors`.
+
+### Analyzer changes (analysis-core and the viewer)
+
+- **Replay per copy.** `reconstructFile`, `reconstruct-segments` and the index key documents by
+  `(path, tab)` instead of `path`. Each copy replays from its own `doc.open`.
+- **Check 7 per copy.** Each `doc.save` is compared with its own copy's replay.
+- **The last known state of a file.** Check 8 and `submitted_code_match` use the latest completed
+  save of the path across all tabs, or a later `fs.external_change`, not the last copy replayed.
+- **Another tab's save is not an outside tool.** When tab 2 saves, the watcher and tab 1 see a
+  change on disk. `classify-external-changes` and `findEditDerivedExternalChanges` should
+  attribute it to the tab whose `doc.save` has the same hash, not flag it as an external edit.
+- **Heuristics per copy.** Paste and typing heuristics run per copy. Focus and idle time are
+  aggregated: the student is active if any tab is focused.
+- **Session overlap.** One browser gives one session at a time, linked by `prev_session_id`, so
+  no change is needed there. Two different browsers still give overlapping sessions. How the
+  analyzer should treat those from one student is still open.
+- **The viewer.** It should:
+  - list each copy as `file (tab n)`;
+  - follow `doc.activate` and `focus.change` by default, switching copies by time;
+  - let staff pin one copy or show two side by side;
+  - mark conflicts on the timeline, from `doc.save_conflict`;
+  - mark discarded edits, from `doc.close.discarded`.
+- **Server:** we don't expect a change (check 8's stored shas stay per path). Please confirm.
+
+### Hashing and seals
+
+- **The chain.** `tab` is an ordinary payload field, so each entry's hash covers it like any other
+  field. There is still one chain, one `seq` and one hash per entry, all computed by the owner.
+- **`doc.save.sha256`** stays the hash of the saving tab's copy, as today.
+- **The rolling seal** hashes the bytes on disk, which are one tab's complete copy. The manifest
+  is unchanged, and so is the rule of one seal per session.
+- **A Cancel** writes nothing, so no save hash and no change to the seal.
+- **An event still in transit** is in no hash yet. It is covered once the owner writes it.
+
+### Tab-close cases and how `provjup` will handle them
+
+- **A forwarding tab closes.** Events are sent as they are captured, not batched, so only what the
+  tab captured in its last moment is at risk. `provjup` then logs `tab.close`. If the tab had
+  unsaved edits, they are in the log and never reach the disk, and `doc.close.discarded` says so.
+- **The owner tab closes.**
+  - The old session ends with an unsealed tail, as any page close does now; the analyzer already
+    accepts that.
+  - The next tab takes the lock and starts a new session linked by `prev_session_id`.
+  - Forwarding tabs keep each event until the owner acknowledges it, and acknowledgements come
+    only once the write has reached the disk. Anything unacknowledged is resent to the new owner.
+- **Duplicates after a handover.** An event can reach the old log while its acknowledgement is
+  lost, and then be resent to the new session. To drop it, the new owner needs to know what the
+  old log already holds. **Question:** may forwarded events also carry an optional per-tab counter
+  (`tab_seq`)? The new owner would read the old log's tail and skip what is already there, and the
+  analyzer could check it too. Without a counter, a handover can occasionally log an event twice,
+  once in each session.
+- **A frozen owner.** A browser can freeze a hidden tab that still holds the lock. A forwarding tab
+  that gets no acknowledgement for a few seconds takes the lock (`steal`). It logs `tab.close {
+  reason: took_over }` and starts a linked session. A frozen tab that wakes has lost the lock and
+  must stop writing at once. It checks the lock before every write, so at most one write can land
+  in the old log after the new session started. The analyzer would see that as a short overlap.
+- **Every tab closes.** The last session ends with an unsealed tail, as today.
+- **Two browsers.** No shared lock, so two sessions overlap, as today.
+
+**We need from you:**
+1. Approval of items 1 to 5, or the names and shapes you'd prefer.
+2. An answer on `tab_seq`.
+3. Who builds the analyzer side, and in what order. Until it lands, `provjup` can ship 7.6 with
+   the fields written, and the analyzer reads logs without them as today.
+
+**Unblocks:** 7.6 writing one clean session across tabs, and staff being able to replay a notebook
+edited in two tabs.
 
 ---
 
