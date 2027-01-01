@@ -14,8 +14,9 @@ import tornado.web
 from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 
+from ..extension.installed import InstalledHash
 from ..extension.inventory import LabExtension, ServerExtension
-from .extension import ExtensionsHandler
+from .extension import ExtensionHashHandler, ExtensionsHandler
 from .files import FileWriteHandler, ManifestsHandler
 from .log import LogAppendHandler
 from .seal import SealHashHandler, SealScanHandler
@@ -44,7 +45,13 @@ class HostHandler(APIHandler):
         self.finish(json.dumps(host_facts()))
 
 
-def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory, watch: WatchService) -> None:
+def setup_handlers(
+    web_app: Any,
+    root_dir: str,
+    inventory: Inventory,
+    watch: WatchService,
+    installed: InstalledHash,
+) -> None:
     base = url_path_join(web_app.settings["base_url"], "provjup")
     root = {"root": Path(root_dir)}
     web_app.add_handlers(
@@ -59,6 +66,7 @@ def setup_handlers(web_app: Any, root_dir: str, inventory: Inventory, watch: Wat
             (url_path_join(base, "seal", "gitattributes"), GitAttributesHandler, root),
             (url_path_join(base, "host"), HostHandler),
             (url_path_join(base, "extensions"), ExtensionsHandler, {"inventory": inventory}),
+            (url_path_join(base, "extension-hash"), ExtensionHashHandler, {"installed": installed}),
             (url_path_join(base, "terminals"), TerminalsHandler, root),
             (url_path_join(base, "watch"), WatchHandler, {"service": watch}),
         ],

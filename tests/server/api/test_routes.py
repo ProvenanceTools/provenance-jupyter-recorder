@@ -13,6 +13,7 @@ from tornado.httputil import HTTPHeaders, HTTPServerRequest, RequestStartLine
 
 from provjup.api.routes import host_facts, setup_handlers
 from provjup.api.watch import WatchService
+from provjup.extension.installed import InstalledHash
 
 
 def test_host_facts_are_non_empty_strings() -> None:
@@ -32,7 +33,8 @@ class _FakeWebApp:
 
 def _registered_routes() -> list[tuple[Any, ...]]:
     app = _FakeWebApp()
-    setup_handlers(app, "/srv", lambda: ([], []), WatchService(Path("/srv"), lambda _: None))
+    watch = WatchService(Path("/srv"), lambda _: None)
+    setup_handlers(app, "/srv", lambda: ([], []), watch, InstalledHash(lambda: None))
     return app.routes
 
 
