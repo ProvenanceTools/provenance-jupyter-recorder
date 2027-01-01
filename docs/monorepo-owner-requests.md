@@ -45,6 +45,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 8 | Honeypot detection | Heuristic | **Declined** by the project leaders | — |
 | 10 | Possible Windows bug in VS Code's `extension_hash` | Question | **Answered:** no bug | — |
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
+| 20 | A rolling-manifest vector with `role` | Vectors | Add the vector | Byte-for-byte checks of every recorder's rolling seal |
+| 21 | A `.gitattributes` link reads as protective | Recorder bug (VS Code) | Fix, or tell us it is intended | No silent loss of the end-of-line protection |
 
 ### Questions that need your answer
 
@@ -65,6 +67,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 9. **Request 17:** when a student submits through Otter and Gradescope, which analyzer path reads
    the zip: the git path's `selectBundleEntries`, or `loadBundle` directly?
 10. **Request 16:** should check 7 seed its replay from `new_content`?
+11. **Request 20:** will you add a rolling-manifest vector whose files carry `role`?
+12. **Request 21:** should VS Code report a linked `.gitattributes` as not protective?
 
 ---
 
@@ -848,6 +852,57 @@ Optional to fix; noted in #58.
 **Fixed in monorepo PR #62:** UTF-8 is explicit for reading and writing, and the output is LF.
 Until it merges, use `PYTHONUTF8=1` and expect CRLF files; after it, the script needs Python
 3.10+. Graphviz on Windows still lays out differently, so commit only the diagrams you changed.
+
+---
+
+## 20. A rolling-manifest vector with `role`
+
+Found while porting the rolling seal's writer (`provjup` #116, task 7.4).
+
+`rolling-manifest.json` pins a format 1.2 manifest, its canonical JSON and its signature. Its
+`submission_files` have no `role`: the vector predates path scope. VS Code's
+`io/rolling-seal-writer.ts` always writes `role` on every file, and so do the JetBrains recorder
+and `provjup`. So no recorder's real output can be compared byte for byte with the vector, and
+nothing shared pins the signed bytes of a manifest whose files carry roles.
+
+A mismatch would not break a student's seal, since the analyzer verifies the signature over
+whatever bytes the file holds. It would only mean the recorders' bytes differ for the same state.
+
+**Today, `provjup` tests the writer in two halves:**
+- given the vector's inputs and key, the manifest it writes equals the vector's with
+  `role: "reviewed"` added to each file, and it writes exactly the bytes it signed;
+- the vector's own manifest, signed through `provjup`'s import of log-core, reproduces the pinned
+  bytes and signature.
+
+**We ask:** a case with `role` on every file, including at least one `attachment`, and with the
+canonical JSON and signature, exported by `make vectors` like the rest. It adds a vector and
+changes no format. **Unblocks:** a direct byte comparison in `provjup`, and the same check for the
+other recorders.
+
+---
+
+## 21. A `.gitattributes` link reads as protective (VS Code recorder)
+
+Found while porting `io/git-attributes-writer.ts` (`provjup` #113 and #117).
+
+When `.provenance/.gitattributes` already exists, VS Code reads it with `readFile`, which follows
+a symbolic link. It checks the text with `looksLikeItDisablesEolTranslation` and reports
+`protective: true` if the target says `* -text`. But git 2.32 and later never read an in-tree
+`.gitattributes` that is a link (`attr: do not respect symlinks for in-tree .gitattributes`). So
+the logs are unprotected, with no warning.
+
+`provjup` #113 confirms it with real git:
+- a real `.gitattributes` with `* -text` makes `git check-attr text` report `unset`;
+- the same text behind a link reports `unspecified`.
+
+**What `provjup` does:**
+- the server never reads through the link and returns `link: true`;
+- the browser reports `already_present, protective: false`, and warns that git ignores the link.
+
+**We ask:** should VS Code do the same, for example with `lstat` before the read? If reading
+through the link is intended, tell us, and `provjup` will match it. It is a small recorder change
+and no format change. **Unblocks:** the two recorders agreeing, and no silent loss of the
+protection.
 
 ---
 
