@@ -47,7 +47,7 @@ has already decided, what we need from you, and what it unblocks. Everything has
 | 11 | `provjup` on `/architecture` | Docs | **Sent:** monorepo PR #58 | An up-to-date map |
 | 20 | A rolling-manifest vector with `role` | Vectors | Add the vector | Byte-for-byte checks of every recorder's rolling seal |
 | 21 | A `.gitattributes` link reads as protective | Recorder bug (VS Code) | Fix, or tell us it is intended | No silent loss of the end-of-line protection |
-| 22 | One file open in several browser tabs | **Format change** and analyzer | Approve the fields and events, or propose others; own the analyzer side | Clean replay when a student edits one notebook in two tabs (`provjup` 7.6) |
+| 22 | One file open in several browser tabs | **Format change** and analyzer | **Answered:** data model accepted with four design changes; analyzer in three phases | Clean replay when a student edits one notebook in two tabs (`provjup` 7.6) |
 
 ### Questions that need your answer
 
@@ -71,7 +71,8 @@ has already decided, what we need from you, and what it unblocks. Everything has
 11. **Request 20:** will you add a rolling-manifest vector whose files carry `role`?
 12. **Request 21:** should VS Code report a linked `.gitattributes` as not protective?
 13. **Request 22:** may log-core gain an optional `tab` field and the four events below? Who
-    builds the analyzer side, and in what order?
+    builds the analyzer side, and in what order? **Answered: accept the data model (option A),
+    with four design changes, and build the analyzer in three phases.**
 
 ---
 
@@ -1052,6 +1053,64 @@ edits). The analyzer then knows those edits never reached the disk.
 
 **Unblocks:** 7.6 writing one clean session across tabs, and staff being able to replay a notebook
 edited in two tabs.
+
+**Answered (2026-12-31): accept the data model, not the request as written.**
+
+What the owner checked in the code:
+- **The format change is safe.** The log parser already accepts unknown kinds (`ndjson.ts:52`)
+  and optional fields are additive, so, by the PRD's §5 precedent and the paste-cap change, there
+  is no `format_version` bump. Our "critical" kinds correspond to `FLOOR_EVENT_KINDS` in
+  `policy.ts`.
+- **It builds on unmerged work:** `cell.execute`, `cell.outputs_clear` and `doc.language` exist
+  only in PRs #51 and #52, and PR #63 changes check 7, the code this request also changes.
+- **The server does need a change.** Ingest, storage, validation and the events API need nothing
+  (the events API passes payloads through untyped, `api-schemas.ts:1584`). But the file content
+  and provenance endpoints replay one document per path (`files.ts`, `reconstruction.ts`), so
+  showing one copy per tab needs a tab parameter there and a shared schema change.
+- **`provjup` can't ship first.** Today's analyzer replays a two-tab log into text that never
+  existed, so check 7 reports hash mismatches: a false integrity failure on an honest student.
+  Some analyzer change has to be live before students use 7.6.
+
+The owner's alternatives:
+
+| Option | What it is | Owner's view |
+| --- | --- | --- |
+| A | Tag every event with its tab; the analyzer tracks each copy (this request) | Records what happened and keeps one chain, but "path" stops meaning one document everywhere |
+| B | One session per tab | Ruled out: replay still mixes copies across sessions, the overlap heuristic flags every two-tab student, more keys and seals |
+| C | One editable copy per file: a second tab asks "Open in another tab — take over here?", and each handover is a close plus an open with full content | Correct by construction with almost no format or analyzer change, and stops Overwrite silently losing work. But it changes editor behaviour (a product decision) and can't cover frozen tabs, two browsers or files over the 64 KB inline cap |
+| D | A's tags, plus a full-content re-anchor whenever the student switches to a copy | Only check 7 and save attribution need tab awareness. Costs up to 64 KB of log per switch, can't re-anchor files over the cap, and background autosaves still need tags |
+
+**Recommendation:** accept A's data model; C and D can't cover every case without it. Build the
+analyzer in phases:
+1. **Before students get it:** check 7 per copy, save attribution, and removing duplicate events.
+2. Replay and the index per copy.
+3. The viewer and the heuristics.
+
+C is an optional UX improvement for `provjup` to decide separately.
+
+**Design changes the owner asks of `provjup`:**
+1. **Revert re-anchors the copy.** After a Revert, the tab logs `doc.open` with `tab` and full
+   content; otherwise that copy can't be replayed from there on. (Today, request 15's Revert
+   sequence logs only `fs.external_change` with `new_content`.)
+2. **A save from another tab is not an external change.** The owner sees every tab's saves, so it
+   logs `doc.save { tab }` and emits no `fs.external_change` for them. `fs.external_change` stays
+   for writes from outside the browser, and its `tab` means the copy that noticed the change.
+3. **`tab_seq` on every forwarded event.** Logs are append-only, so a duplicate logged at an owner
+   handover can never be removed; the analyzer detects duplicates by `(tab, tab_seq)` across
+   linked sessions.
+4. **`doc.save_conflict` also carries the tab's own copy hash**, beside `disk_sha256`, so Cancel
+   and Overwrite can be checked.
+
+**Still open:** what the analyzer does with the overlapping sessions two browsers produce.
+**Smaller points:** rebase this on #51, #52 and #63 once they are decided, and update the
+`/architecture` page when any of it lands.
+
+**Option C declined for now (2026-12-31)** by the project owner: its "take over here?" prompt is
+a new student action, which the student-workflow rule doesn't allow, and A is needed anyway.
+
+**Our tasks:**
+- fold design changes 1 to 4 into the 7.6 design;
+- keep 7.6 away from students until analyzer phase 1 is live.
 
 ---
 
