@@ -40,9 +40,16 @@ export {
   CELL_EXECUTE_MAX_OUTPUTS,
   scopeFromManifest,
   resolvePathRole,
+  signBundleManifest,
+  rollingManifestFilenames,
+  ROLLING_MANIFEST_FORMAT_VERSION,
+  PROVENANCE_GITATTRIBUTES_CONTENT,
+  looksLikeItDisablesEolTranslation,
 } from '@provenance/log-core';
 
 export type {
+  BundleManifest,
+  SubmissionFileEntry,
   Clock,
   CapturePolicy,
   Envelope,
