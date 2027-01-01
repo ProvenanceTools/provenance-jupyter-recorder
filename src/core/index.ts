@@ -54,6 +54,7 @@ export type {
   DocChangeDelta,
   DocSavePayload,
   DocClosePayload,
+  DocLanguagePayload,
   PastePayload,
   PasteAnomalyPayload,
   SelectionChangePayload,

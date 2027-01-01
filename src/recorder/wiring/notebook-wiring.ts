@@ -13,6 +13,9 @@
  * skipped entirely, digests included, when the capture policy turns `cell_execute` off. Other
  * kernel events are not recorded.
  *
+ * The notebook's language (monorepo request 9) is on its doc.open, and a later change, as when
+ * the student switches kernels, is a doc.language.
+ *
  * Not here, by design:
  * - paste, selection, focus and heartbeat events: their own modules, in Task 6;
  * - session.start / session.end: the session lifecycle, in Task 4.
@@ -45,7 +48,7 @@ import {
   cellOutputsClearPayload,
   type RunEnd,
 } from '../events/cell-execute-payloads';
-import { docOpenPayload } from '../events/doc-events';
+import { docLanguagePayload, notebookOpenPayload } from '../events/language-payloads';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
 import {
@@ -88,6 +91,8 @@ interface PendingRun {
 interface OpenNotebook {
   cells: CellSource[];
   map: OffsetMap;
+  /** The language last recorded for the notebook; `null` when none is known. */
+  language: string | null;
   /** The notebook's disk version, as the tab last saw it, and any change it has not taken. */
   disk: TabDiskState;
   /** Runs scheduled and not yet ended, oldest first. */
@@ -107,8 +112,11 @@ export class NotebookWiring {
     return this.open.has(path);
   }
 
-  /** A notebook was opened. Notebooks whose cells lack unique ids are not recorded. */
-  opened(path: string, cells: readonly CellSource[]): OpenResult {
+  /**
+   * A notebook was opened. Notebooks whose cells lack unique ids are not recorded. `language`
+   * is the notebook's language (`notebookLanguage`), or `undefined` when it names none.
+   */
+  opened(path: string, cells: readonly CellSource[], language?: string): OpenResult {
     if (this.open.has(path)) return { ok: false, reason: 'already_open' };
     const problem = checkCells(cells);
     if (problem !== null) return { ok: false, reason: problem };
@@ -120,9 +128,10 @@ export class NotebookWiring {
       map: new OffsetMap(copy),
       disk: new TabDiskState(sha256Hex(view)),
       runs: [],
+      language: language ?? null,
     });
     rememberContent(this.expected, path, view);
-    this.host.emit('doc.open', this.openPayload(path, view));
+    this.host.emit('doc.open', this.openPayload(path, view, language ?? null));
     return { ok: true };
   }
 
@@ -199,7 +208,22 @@ export class NotebookWiring {
     const saved = savedText === null ? null : viewOfSavedNotebook(savedText);
     const view = textView(notebook.cells);
     const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(view);
-    recordSave(this.host, path, view, sha256, notebook.disk, () => this.openPayload(path, view));
+    recordSave(this.host, path, view, sha256, notebook.disk, () =>
+      this.openPayload(path, view, notebook.language),
+    );
+  }
+
+  /**
+   * The notebook's metadata changed; `language` is what it names now. A change from the language
+   * last recorded, as when the student switches kernels, is a `doc.language`. Always recorded:
+   * it is a floor event, with no capture setting.
+   */
+  languageChanged(path: string, language: string | undefined): void {
+    const notebook = this.open.get(path);
+    const next = language ?? null;
+    if (notebook === undefined || notebook.language === next) return;
+    notebook.language = next;
+    this.host.emit('doc.language', docLanguagePayload(path, next));
   }
 
   /**
@@ -290,9 +314,12 @@ export class NotebookWiring {
     recordDiskAfterClose(this.host, this.expected, path, view, notebook.disk);
   }
 
-  /** The notebook's doc.open: at open, and to re-anchor the analyzer after an Overwrite. */
-  private openPayload(path: string, view: string): DocOpenPayload {
-    return docOpenPayload(path, view);
+  /**
+   * The notebook's doc.open: at open, and to re-anchor the analyzer after an Overwrite. Either
+   * carries the language the notebook names then.
+   */
+  private openPayload(path: string, view: string, language: string | null): DocOpenPayload {
+    return notebookOpenPayload(path, view, language ?? undefined);
   }
 
   private emitRun(
