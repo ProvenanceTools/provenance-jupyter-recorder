@@ -34,7 +34,7 @@ export type FetchResult<T> = { ok: true; value: T } | { ok: false; message: stri
 /** The result of replacing a whole file in `.provenance/` (`provjup/fs/atomic_write.py`). */
 export type WriteResult = { kind: 'ok'; size: number } | { kind: 'error'; message: string };
 
-export interface ProvjupServer {
+export interface ProvjupServer extends SealServer {
   listManifests(): Promise<FetchResult<ManifestFile[]>>;
   appendLog(dir: string, file: string, offset: number, data: string): Promise<AppendResult>;
   /** Replace `<dir>/.provenance/<file>` with `data`, atomically. */

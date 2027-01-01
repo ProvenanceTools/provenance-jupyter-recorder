@@ -24,6 +24,12 @@ export interface CheckpointSchedulerDeps {
   sign?: typeof signCheckpoint;
   /** Told when signing or writing fails. Default: `console.error`. */
   onError?: (error: unknown) => void;
+  /**
+   * Runs after each checkpoint is written, or fails, as VS Code runs the rolling seal: so the
+   * seal's `.slog.meta` hash covers the checkpoint, and a failed checkpoint still gets a seal.
+   * Part of the chain `drain()` waits for. Must not reject.
+   */
+  afterWrite?: () => Promise<void>;
 }
 
 export class CheckpointScheduler {
@@ -45,7 +51,8 @@ export class CheckpointScheduler {
       .then(() => new Promise<void>((resolve) => this.defer(resolve)))
       .then(() => this.sign(seq, hash, this.deps.privateKey))
       .then((checkpoint) => this.deps.write(checkpoint))
-      .catch((error: unknown) => this.onError(error));
+      .catch((error: unknown) => this.onError(error))
+      .then(() => this.deps.afterWrite?.());
   }
 
   /** Resolves when every checkpoint scheduled so far has been signed and written. */

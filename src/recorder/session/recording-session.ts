@@ -4,8 +4,9 @@
  * Follows VS Code's `startSession` (session-registry.ts) steps 3a to 6, in the same order:
  * capture policy, session keypair, recorder context, writer, `.slog.meta`, host, then
  * session.start. Every 100th entry is checkpointed: signed with the session key off the keystroke
- * path and appended to `.slog.meta` (7.2). Later tasks add the steps VS Code takes after these:
- * identity (Task 8), chain recovery and the rolling seal (Task 7), and the remaining signal
+ * path and appended to `.slog.meta` (7.2). The rolling seal (7.4, `session-seal.ts`) rolls at
+ * start, after checkpoints, after saves and once more at the end. Later tasks add the steps VS
+ * Code takes after these: identity (Task 8), chain recovery (7.3) and the remaining signal
  * wiring (Task 6).
  *
  * If the log cannot be saved, the session goes into degraded mode (7.7, `failure/`): from then
@@ -17,6 +18,7 @@
 
 import { encryptSessionPrivkey, generateSessionKeypair, scopeFromManifest } from '../../core/index';
 import type { Clock, Manifest, ResolvedScope, SessionKeypair } from '../../core/index';
+import type { SealTimers } from '../../vscode-recorder/index';
 import { resolveVerifiedCapturePolicy } from '../activation/manifest-loader';
 import type { FileWriteProblem } from '../io/atomic-write';
 import { MetaWriter } from '../io/meta-writer';
@@ -38,12 +40,22 @@ import { checkpointCadence } from './checkpoint-cadence';
 import { CheckpointScheduler } from './checkpoint-scheduler';
 import { buildRecorderContext } from './recorder-context';
 import { createSessionHost, type SessionHost } from './session-host';
+import { createSessionSeal, type SessionSeal } from './session-seal';
 
 /** A write problem in either of a session's files. Recording continues; writes are retried. */
 export type SessionProblem = WriterProblem | FileWriteProblem;
 
 export interface StartSessionDeps {
-  server: Pick<ProvjupServer, 'appendLog' | 'writeFile'>;
+  server: Pick<
+    ProvjupServer,
+    | 'appendLog'
+    | 'writeFile'
+    | 'sealScan'
+    | 'sealHash'
+    | 'sealWrite'
+    | 'gitAttributes'
+    | 'extensionHash'
+  >;
   /** Assignment root, relative to the server root. */
   root: string;
   manifest: Manifest;
@@ -59,6 +71,10 @@ export interface StartSessionDeps {
   deferCheckpoint?: (fn: () => void) => void;
   /** Told once if this session goes into degraded mode. */
   onDegraded?: (reason: DegradeReason) => void;
+  /** The rolling seal's timers. Default: the browser's. */
+  sealTimers?: SealTimers;
+  /** Told about each rolling seal roll that failed. Default: `console.error`. */
+  onSealError?: (message: string) => void;
 }
 
 export interface RecordingSession {
@@ -71,6 +87,8 @@ export interface RecordingSession {
   readonly meta: MetaWriter;
   /** Signs and writes a checkpoint every 100 entries; `drain()` waits for the latest. */
   readonly checkpoints: CheckpointScheduler;
+  /** The rolling seal: `manifest-<session>.json` and `.sig`, rewritten as the session goes. */
+  readonly seal: SessionSeal;
   /** Notebook edits for files in this assignment, recorded as the text view. */
   readonly notebooks: NotebookWiring;
   /** Plain text file edits for files in this assignment. */
@@ -140,10 +158,30 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     ...(deps.onProblem !== undefined ? { onProblem: deps.onProblem } : {}),
   });
 
+  // As in VS Code: one scope and one registry per session, shared by every wiring and the seal.
+  const scope = scopeFromManifest(deps.manifest);
+  const expected = new ExpectedContentRegistry(scope);
+  const seal = createSessionSeal({
+    server: deps.server,
+    root: deps.root,
+    sessionId,
+    prevSessionId: null,
+    slogFile: slogFileName(sessionId),
+    manifest: deps.manifest,
+    scope,
+    sessionPrivkey: keypair.privateKey,
+    capHit: () => expected.capHit(),
+    flush: () => writer.flush(),
+    now: () => deps.clock.now(),
+    ...(deps.sealTimers !== undefined ? { timers: deps.sealTimers } : {}),
+    ...(deps.onSealError !== undefined ? { onError: deps.onSealError } : {}),
+  });
+
   const cadence = checkpointCadence();
   const checkpoints = new CheckpointScheduler({
     privateKey: keypair.privateKey,
     write: (checkpoint) => meta.appendCheckpoint(checkpoint),
+    afterWrite: () => seal.onCheckpoint(),
     ...(deps.deferCheckpoint !== undefined ? { defer: deps.deferCheckpoint } : {}),
   });
 
@@ -159,6 +197,9 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     clock: deps.clock,
     capturePolicy,
     onEntry: (entry) => {
+      // As in VS Code: a save re-seals about a second later, so a commit or an export right
+      // after it does not carry a seal older than the save.
+      if (entry.kind === 'doc.save') seal.onSave();
       // As in VS Code: once degraded, critical entries go to the in-memory ring, the rest drop.
       if (degraded.degraded) {
         degraded.enqueue(entry);
@@ -191,11 +232,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     getLargeInsertCount: () => paste.largeInsertCount,
   });
   const emitDocument = pasteRoutedEmit(emitWhileOpen, paste);
-  // As in VS Code: one scope and one registry per session, shared by every wiring.
-  const scope = scopeFromManifest(deps.manifest);
-  const expected = new ExpectedContentRegistry(scope);
   const notebooks = new NotebookWiring({ emit: emitDocument }, expected, runs);
   const files = new FileWiring({ emit: emitDocument }, expected);
+
+  // The first roll, after .gitattributes. Not awaited: see session-seal.ts.
+  seal.start();
 
   return {
     root: deps.root,
@@ -205,6 +246,7 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
     writer,
     meta,
     checkpoints,
+    seal,
     get degraded(): boolean {
       return degraded.degraded;
     },
@@ -227,6 +269,9 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
       // As in VS Code: the last checkpoint lands in the meta before the meta writer closes.
       await checkpoints.drain();
       await meta.dispose();
+      // Last, as in VS Code, so it covers the whole log and the drained meta: the only roll
+      // that may say `final`.
+      await seal.final();
     },
   };
 }
