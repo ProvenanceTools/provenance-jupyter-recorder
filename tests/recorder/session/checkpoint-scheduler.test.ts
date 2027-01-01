@@ -91,4 +91,39 @@ describe('CheckpointScheduler', () => {
     expect(errors).toEqual([new Error('meta write failed')]);
     expect(written).toEqual([199]);
   });
+
+  it('runs afterWrite after each checkpoint is written or fails, and drain() waits for it', async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const scheduler = new CheckpointScheduler({
+      privateKey: new Uint8Array(32),
+      defer: (fn) => fn(),
+      sign: (seq, entryHash) => Promise.resolve({ seq, hash: entryHash, sig: 'x' }),
+      write: (checkpoint) => {
+        order.push(`write ${checkpoint.seq}`);
+        return checkpoint.seq === 199 ? Promise.reject(new Error('disk full')) : Promise.resolve();
+      },
+      onError: () => order.push('error'),
+      afterWrite: () => {
+        order.push('seal');
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+    });
+
+    scheduler.schedule(99, hash(99));
+    let drained = false;
+    const drain = scheduler.drain().then(() => (drained = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(order).toEqual(['write 99', 'seal']);
+    expect(drained).toBe(false);
+    release();
+    await drain;
+
+    scheduler.schedule(199, hash(199));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    await scheduler.drain();
+    // A failed checkpoint still gets its seal, as in VS Code.
+    expect(order).toEqual(['write 99', 'seal', 'write 199', 'error', 'seal']);
+  });
 });

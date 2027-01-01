@@ -21,3 +21,8 @@ export { buildPastePayload } from '../../vendor/provenance/packages/recorder/dis
 export type { PastePayloadFields } from '../../vendor/provenance/packages/recorder/dist/provjup/events/paste-payload.js';
 export { buildExternalChangeContent } from '../../vendor/provenance/packages/recorder/dist/provjup/events/external-change-content.js';
 export { ExpectedContentRegistry } from '../../vendor/provenance/packages/recorder/dist/provjup/state/expected-content-registry.js';
+export { createRollingSealScheduler } from '../../vendor/provenance/packages/recorder/dist/provjup/io/rolling-seal-scheduler.js';
+export type {
+  RollingSealScheduler,
+  SealTimers,
+} from '../../vendor/provenance/packages/recorder/dist/provjup/io/rolling-seal-scheduler.js';

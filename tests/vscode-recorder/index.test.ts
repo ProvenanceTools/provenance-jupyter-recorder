@@ -21,6 +21,7 @@ const REEXPORTS: Record<string, 'number' | 'function'> = {
   buildPastePayload: 'function',
   buildExternalChangeContent: 'function',
   ExpectedContentRegistry: 'function',
+  createRollingSealScheduler: 'function',
 };
 
 describe('vscode-recorder import site', () => {

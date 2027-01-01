@@ -15,6 +15,7 @@
     "vendor/provenance/packages/recorder/src/events/external-change-detector.ts",
     "vendor/provenance/packages/recorder/src/events/explanation-tags.ts",
     "vendor/provenance/packages/recorder/src/state/expected-content.ts",
-    "vendor/provenance/packages/recorder/src/state/expected-content-registry.ts"
+    "vendor/provenance/packages/recorder/src/state/expected-content-registry.ts",
+    "vendor/provenance/packages/recorder/src/io/rolling-seal-scheduler.ts"
   ]
 }

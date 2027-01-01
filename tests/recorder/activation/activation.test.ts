@@ -44,13 +44,23 @@ describe('activate', () => {
     expect(outcome.skipped.map((s) => [s.root, s.error.kind])).toEqual([
       ['data100/hw2', 'manifest_chain_invalid'],
     ]);
-    // hw1 gets its log and its meta file (Task 7.1); the refused folder gets nothing.
+    // hw1 gets its log and meta file (Task 7.1), its .gitattributes and its rolling seal (7.4);
+    // the refused folder gets nothing. The session ends first, so every roll has finished.
+    await outcome.registry.endAll('test');
     const written = [...server.files.keys()].sort();
-    expect(written).toHaveLength(2);
-    expect(written[0]).toMatch(/^data100\/hw1\/\.provenance\/session-[0-9a-f-]+\.slog$/);
-    expect(written[1]).toBe(`${written[0]}.meta`);
+    const id = /session-([0-9a-f-]+)\.slog$/.exec(
+      written.find((p) => p.endsWith('.slog')) ?? '',
+    )?.[1];
+    const dir = 'data100/hw1/.provenance';
+    expect(written).toEqual([
+      `${dir}/.gitattributes`,
+      `${dir}/manifest-${id}.json`,
+      `${dir}/manifest-${id}.sig`,
+      `${dir}/session-${id}.slog`,
+      `${dir}/session-${id}.slog.meta`,
+    ]);
 
-    const parsed = parseEntries(server.text(written[0]!));
+    const parsed = parseEntries(server.text(`${dir}/session-${id}.slog`));
     if (!parsed.ok) throw new Error('log did not parse');
     expect(validateChain(parsed.value).ok).toBe(true);
     expect((parsed.value[0]!.data as SessionStartPayload).assignment.id).toBe('hw1');
