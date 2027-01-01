@@ -15,4 +15,21 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  {
+    // analysis-core is a dev dependency for the analyzer gates only; it never ships.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@provenance/analysis-core', '@provenance/analysis-core/*'],
+              message: 'analysis-core is test-only and never enters the shipped extension.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
