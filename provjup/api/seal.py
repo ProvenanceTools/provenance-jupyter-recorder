@@ -5,7 +5,7 @@
   Response: 200 {"paths": [str], "had_unreadable_dir": bool, "symlink_paths": [str]}
 - POST /provjup/seal/hash: what is at each path, and the session's log hashes.
   Request body: {"dir": str, "paths": [str], "logs": [str]}
-  Response: 200 {"files": [{"path": str, "status": str, "sha256": str | null}],
+  Response: 200 {"files": [{"path": str, "status": str, "sha256": str | null, "real": str | null}],
                  "logs": {name: sha256}}
 
 `dir` is the assignment folder, relative to the server root; paths are relative to it, with

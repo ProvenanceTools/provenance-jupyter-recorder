@@ -44,8 +44,13 @@ def test_hash_reports_each_path_in_order_and_the_logs(tmp_path: Path) -> None:
     result = hash_all(folder, ["hw.py", "gone.py"], ["session-ab.slog", "session-ab.slog.meta"])
     assert result == {
         "files": [
-            {"path": "hw.py", "status": "present", "sha256": hashlib.sha256(b"x").hexdigest()},
-            {"path": "gone.py", "status": "missing", "sha256": None},
+            {
+                "path": "hw.py",
+                "status": "present",
+                "sha256": hashlib.sha256(b"x").hexdigest(),
+                "real": "hw.py",
+            },
+            {"path": "gone.py", "status": "missing", "sha256": None, "real": None},
         ],
         "logs": {
             "session-ab.slog": hashlib.sha256(b"line\n").hexdigest(),

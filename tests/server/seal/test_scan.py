@@ -88,7 +88,7 @@ def test_reports_a_folder_it_cannot_list(tmp_path: Path) -> None:
 def test_a_present_file_carries_its_hash(tmp_path: Path) -> None:
     _tree(tmp_path, {"hw.py": b"print(1)\n"})
     state = read_file(tmp_path, os.path.realpath(tmp_path), "hw.py")
-    assert state == FileState("hw.py", "present", _sha(b"print(1)\n"))
+    assert state == FileState("hw.py", "present", _sha(b"print(1)\n"), "hw.py")
 
 
 def test_missing_only_when_the_path_does_not_exist(tmp_path: Path) -> None:
@@ -120,7 +120,9 @@ def test_links_are_followed_for_a_read_but_never_outside_the_folder(tmp_path: Pa
     (root / "data.csv").symlink_to(tmp_path / "shared.csv")
     (root / "dangling.py").symlink_to(root / "nowhere.py")
     real = os.path.realpath(root)
-    assert read_file(root, real, "inside.py") == FileState("inside.py", "present", _sha(b"x"))
+    assert read_file(root, real, "inside.py") == FileState(
+        "inside.py", "present", _sha(b"x"), "real.py"
+    )
     assert read_file(root, real, "data.csv").status == "out_of_workspace"
     assert read_file(root, real, "dangling.py").status == "missing"
 
