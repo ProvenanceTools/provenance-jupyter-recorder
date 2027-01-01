@@ -5,7 +5,8 @@
   Responses: 200 {}; 400 {"error": reason}; 500 {"error": reason, "disk_full": bool}.
 - POST /provjup/seal/gitattributes: create `.provenance/.gitattributes` unless one is there.
   Request body: {"dir": str, "data": str}
-  Responses: 200 {"kind": "created" | "already_present" | "failed", "existing"?, "message"?};
+  Responses: 200 {"kind": "created" | "already_present" | "failed", "existing"?, "link"?,
+  "message"?};
   400 {"error": reason}.
 
 `dir` is the assignment folder, relative to the server root; it must hold a manifest and an

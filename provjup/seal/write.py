@@ -18,7 +18,9 @@ The write is refused instead, and recording goes on.
 
 **`.gitattributes`** is created exclusively and never overwritten: it may be a partner's, the
 course's or the student's. If one is already there its text is returned, so the browser can
-check it with log-core and warn when it does not protect the logs.
+check it with log-core and warn when it does not protect the logs. A `.gitattributes` that is a
+symbolic link is reported with `link` and is not read: git (2.32 and later) ignores an in-tree
+`.gitattributes` that is a link, so it protects nothing, whatever it points at.
 """
 
 from __future__ import annotations
@@ -102,11 +104,15 @@ def write_pair(folder: Path, files: tuple[tuple[str, bytes], tuple[str, bytes]])
 
 @dataclass(frozen=True)
 class GitAttributes:
-    """What happened. `existing` is the text already there, when it was not created."""
+    """What happened. `existing` is the text already there, when it was not created.
+
+    `link` marks an existing `.gitattributes` that is a symbolic link, which git ignores.
+    """
 
     kind: str  # "created" | "already_present" | "failed"
     existing: str | None = None
     message: str | None = None
+    link: bool | None = None
 
 
 def ensure_gitattributes(folder: Path, data: bytes) -> GitAttributes | Rejected:
@@ -127,8 +133,8 @@ def ensure_gitattributes(folder: Path, data: bytes) -> GitAttributes | Rejected:
         return GitAttributes("failed", message=str(error.strerror or error))
 
     if path.is_symlink():
-        # Left alone, and not read through: whether it protects anything is unknown.
-        return GitAttributes("failed", message=".gitattributes is a symlink")
+        # Left alone and not read through: git never reads it, so it protects nothing.
+        return GitAttributes("already_present", link=True)
     try:
         with open(path, "rb") as existing:
             text = existing.read(MAX_GITATTRIBUTES_READ).decode("utf-8", errors="replace")

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -148,11 +151,17 @@ def test_gitattributes_never_creates_the_provenance_folder(tmp_path: Path) -> No
 
 
 @POSIX
-def test_a_linked_gitattributes_is_neither_replaced_nor_read(folder: Path, tmp_path: Path) -> None:
+def test_a_linked_gitattributes_is_reported_as_a_link_and_neither_replaced_nor_read(
+    folder: Path, tmp_path: Path
+) -> None:
+    # Git ignores an in-tree .gitattributes that is a link, so the browser must warn.
+    target = tmp_path / "shared.gitattributes"
+    target.write_bytes(b"* -text\n")
+    (folder / ".provenance" / ".gitattributes").symlink_to(target)
+    assert ensure_gitattributes(folder, b"* -text\n") == GitAttributes("already_present", link=True)
+    (folder / ".provenance" / ".gitattributes").unlink()
     (folder / ".provenance" / ".gitattributes").symlink_to(tmp_path / "nowhere")
-    assert ensure_gitattributes(folder, b"* -text\n") == GitAttributes(
-        "failed", message=".gitattributes is a symlink"
-    )
+    assert ensure_gitattributes(folder, b"* -text\n") == GitAttributes("already_present", link=True)
     assert not (tmp_path / "nowhere").exists()
 
 
@@ -165,3 +174,37 @@ def test_a_gitattributes_it_cannot_create_fails_without_raising(
     monkeypatch.setattr("builtins.open", refuse)
     outcome = ensure_gitattributes(folder, b"* -text\n")
     assert outcome == GitAttributes("failed", message="Permission denied")
+
+
+def _git_at_least(major: int, minor: int) -> bool:
+    git = shutil.which("git")
+    if git is None:
+        return False
+    version = subprocess.run([git, "--version"], capture_output=True, text=True).stdout
+    found = re.search(r"(\d+)\.(\d+)", version)
+    return found is not None and (int(found[1]), int(found[2])) >= (major, minor)
+
+
+@POSIX
+@pytest.mark.skipif(not _git_at_least(2, 32), reason="needs git 2.32 or later")
+def test_git_ignores_a_linked_gitattributes_which_is_why_it_is_reported(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".provenance").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+
+    def text_attribute() -> str:
+        result = subprocess.run(
+            ["git", "check-attr", "text", "--", ".provenance/session-1.slog"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip().rsplit(": ", 1)[-1]
+
+    (repo / ".provenance" / ".gitattributes").write_text("* -text\n")
+    assert text_attribute() == "unset"  # a real file protects the logs
+    (repo / ".provenance" / ".gitattributes").unlink()
+    (tmp_path / "shared").write_text("* -text\n")
+    (repo / ".provenance" / ".gitattributes").symlink_to(tmp_path / "shared")
+    assert text_attribute() == "unspecified"  # the same text behind a link does not
