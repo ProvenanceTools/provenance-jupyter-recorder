@@ -36,6 +36,8 @@ export {
   validateMetaShape,
   signCheckpoint,
   verifyCheckpoint,
+  cellOutputDigests,
+  CELL_EXECUTE_MAX_OUTPUTS,
   scopeFromManifest,
   resolvePathRole,
 } from '@provenance/log-core';
@@ -57,6 +59,9 @@ export type {
   SelectionChangePayload,
   FocusChangePayload,
   ExtSnapshotPayload,
+  CellExecutePayload,
+  CellOutputsClearPayload,
+  CellOutputProblem,
   TerminalOpenPayload,
   TerminalCommandPayload,
   Position,
