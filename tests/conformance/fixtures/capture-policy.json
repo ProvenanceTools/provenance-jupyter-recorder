@@ -4,6 +4,7 @@
     "selection_change": true,
     "focus_change": true,
     "terminal": true,
+    "cell_execute": true,
     "heartbeat_interval_ms": 30000
   },
   "heartbeat_clamp": {
@@ -18,6 +19,7 @@
     "session.heartbeat",
     "doc.open",
     "doc.close",
+    "doc.language",
     "doc.change",
     "doc.save",
     "paste",
@@ -36,7 +38,9 @@
     "selection.change": "selection_change",
     "focus.change": "focus_change",
     "terminal.open": "terminal",
-    "terminal.command": "terminal"
+    "terminal.command": "terminal",
+    "cell.execute": "cell_execute",
+    "cell.outputs_clear": "cell_execute"
   },
   "absence_vs_disabled_note": "The effective policy MUST travel into the bundle (it does, inside the manifest carried by session.start). Without it an analyzer cannot tell \"this student produced no selection.change events\" from \"this course disabled selection.change\", and heuristics mis-fire on the difference.",
   "cases": [
@@ -48,6 +52,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -59,6 +64,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -72,6 +78,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -90,6 +97,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -100,13 +108,15 @@
         "capture": {
           "selection_change": false,
           "focus_change": false,
-          "terminal": false
+          "terminal": false,
+          "cell_execute": false
         }
       },
       "expected": {
         "selection_change": false,
         "focus_change": false,
         "terminal": false,
+        "cell_execute": false,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -122,6 +132,7 @@
         "selection_change": false,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -138,6 +149,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": false,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -153,6 +165,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -168,6 +181,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -183,6 +197,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 5000
       }
     },
@@ -198,6 +213,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 5000
       }
     },
@@ -213,6 +229,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 45000
       }
     },
@@ -228,6 +245,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 120000
       }
     },
@@ -243,6 +261,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 120000
       }
     },
@@ -258,6 +277,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 5000
       }
     },
@@ -273,6 +293,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     },
@@ -288,6 +309,7 @@
         "selection_change": true,
         "focus_change": true,
         "terminal": true,
+        "cell_execute": true,
         "heartbeat_interval_ms": 30000
       }
     }

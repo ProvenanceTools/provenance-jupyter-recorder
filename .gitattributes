@@ -1,0 +1,2 @@
+# bash reads a \r as part of each line: shell scripts keep LF line endings in every checkout.
+*.bash text eol=lf
