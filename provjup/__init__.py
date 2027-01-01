@@ -30,6 +30,7 @@ def _load_jupyter_server_extension(server_app: Any) -> None:
     from .api.routes import setup_handlers
     from .api.terminal_commands import COMMAND_SCHEMA, COMMAND_SCHEMA_ID, TerminalCommands
     from .api.watch import SCHEMA, SCHEMA_ID, WatchService
+    from .extension.installed import InstalledHash, installed_dir
     from .extension.inventory import (
         LabExtension,
         ServerExtension,
@@ -49,7 +50,8 @@ def _load_jupyter_server_extension(server_app: Any) -> None:
     )
     server_app.web_app.settings["provjup_watch"] = watch
     _integrate_terminals(server_app, watch, TerminalCommands, COMMAND_SCHEMA, COMMAND_SCHEMA_ID)
-    setup_handlers(server_app.web_app, server_app.root_dir, inventory, watch)
+    installed = InstalledHash(lambda: installed_dir(Path(p) for p in jupyter_path("labextensions")))
+    setup_handlers(server_app.web_app, server_app.root_dir, inventory, watch, installed)
     server_app.log.info("provjup: server extension loaded")
 
 
