@@ -1105,8 +1105,10 @@ C is an optional UX improvement for `provjup` to decide separately.
 **Smaller points:** rebase this on #51, #52 and #63 once they are decided, and update the
 `/architecture` page when any of it lands.
 
+**Option C declined for now (2026-12-31)** by the project owner: its "take over here?" prompt is
+a new student action, which the student-workflow rule doesn't allow, and A is needed anyway.
+
 **Our tasks:**
-- decide on option C (a product decision for the project owner);
 - fold design changes 1 to 4 into the 7.6 design;
 - keep 7.6 away from students until analyzer phase 1 is live.
 
