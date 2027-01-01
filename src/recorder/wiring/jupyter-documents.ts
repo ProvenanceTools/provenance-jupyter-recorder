@@ -10,6 +10,10 @@
  * - cell list change  -> doc.change (cells added, deleted, moved, or changed type)
  * - save completed    -> doc.save, hashed from the file read back from disk
  * - cursor or selection move -> selection.change, from the model's editor selections
+ * - cell run ended    -> cell.execute, from `NotebookActions.executionScheduled` and `executed`
+ * - run never ended   -> cell.execute, `aborted`, when the kernel restarts, stops or changes, or
+ *                        the notebook closes: JupyterLab then cancels it without `executed`
+ * - outputs cleared   -> cell.outputs_clear, one per clear command (`outputCleared`)
  * - last view closed  -> doc.close
  *
  * Everything is typed against the small interfaces below, which JupyterLab's real objects
@@ -32,12 +36,14 @@
  */
 
 import type { CellType, CellSource } from '../../notebook/text-view';
+import type { RunEnd } from '../events/cell-execute-payloads';
 import { normalizeDelta } from '../events/doc-events';
 import { lineEndingOf } from '../events/line-endings';
 import { untimed, type TimeKeystroke } from '../perf/keystroke-timing';
 import type { RecordingSession } from '../session/recording-session';
 import { routePath, type Route } from '../session/session-router';
 import { replacesAllCells, trackReverts } from '../watch/reload-checker';
+import type { CellRunState } from './notebook-wiring';
 import {
   watchCellSelections,
   watchSelections,
@@ -74,8 +80,44 @@ export interface SharedFileLike {
   readonly changed: SignalLike<unknown>;
 }
 
+/** A notebook's kernel session. Its status and kernel changes end runs JupyterLab drops. */
+export interface KernelSessionLike {
+  readonly statusChanged: SignalLike<string>;
+  readonly kernelChanged: SignalLike<unknown>;
+}
+
+/** A cell widget in a run signal. Its model is a code cell model for a code cell. */
+export interface RunCellLike {
+  readonly model: { readonly id: string; readonly sharedModel: { getSource(): string } };
+}
+
+/** A notebook widget in a run signal. Its `model` is the document context's model. */
+export interface RunNotebookLike {
+  readonly model: unknown;
+}
+
+export interface RunArgs {
+  readonly notebook: RunNotebookLike;
+  readonly cell: RunCellLike;
+}
+
+export interface RunEndArgs extends RunArgs {
+  readonly success: boolean;
+  /** A `KernelError` when the kernel replied with an error; its `errorName` is the `ename`. */
+  readonly error?: { readonly errorName?: string } | null;
+}
+
+/** `NotebookActions`' static signals, which report runs in every notebook. */
+export interface NotebookRunSignalsLike {
+  readonly executionScheduled: SignalLike<RunArgs>;
+  readonly executed: SignalLike<RunEndArgs>;
+  readonly outputCleared: SignalLike<RunArgs>;
+}
+
 export interface DocumentContextLike<M> {
   readonly path: string;
+  /** A notebook's kernel session; absent for a text file. */
+  readonly sessionContext?: KernelSessionLike;
   readonly ready: Promise<void>;
   readonly model: {
     readonly sharedModel: M;
@@ -108,6 +150,8 @@ export interface JupyterDocumentsDeps {
   editors: TrackerLike<DocumentWidgetLike<SharedFileLike>>;
   /** The file's text as saved on disk, or `null` if it could not be read. */
   readSavedText: (serverPath: string) => Promise<string | null>;
+  /** Cell runs and output clears, from `NotebookActions`. Without them, runs are not recorded. */
+  runs?: NotebookRunSignalsLike;
   /** Wraps each keystroke handler; times it only for the browser check. Default: untimed. */
   timeKeystroke?: TimeKeystroke;
   /** Told when a document in an assignment folder is not recorded, and why. */
@@ -148,6 +192,33 @@ export function isNotebookPath(path: string): boolean {
   return path.toLowerCase().endsWith('.ipynb');
 }
 
+/**
+ * Kernel statuses after which no pending run reports its end: JupyterLab cancels the runs
+ * without firing `executed`.
+ */
+export const RUN_ENDING_STATUSES: ReadonlySet<string> = new Set([
+  'restarting',
+  'autorestarting',
+  'terminating',
+  'dead',
+]);
+
+interface CodeCellModelLike {
+  readonly executionCount?: unknown;
+  readonly outputs?: { toJSON?: () => unknown };
+}
+
+/** A code cell model's execution count and outputs. Any other model has neither. */
+export function cellRunState(model: unknown): CellRunState {
+  if (typeof model !== 'object' || model === null) return { executionCount: null, outputs: [] };
+  const code = model as CodeCellModelLike;
+  const outputs = typeof code.outputs?.toJSON === 'function' ? code.outputs.toJSON() : [];
+  return {
+    executionCount: typeof code.executionCount === 'number' ? code.executionCount : null,
+    outputs: Array.isArray(outputs) ? outputs : [],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Per-document recorders
 // ---------------------------------------------------------------------------
@@ -155,6 +226,16 @@ export function isNotebookPath(path: string): boolean {
 interface DocumentRecorder {
   close(): void;
 }
+
+/** One notebook's handlers for `NotebookActions`' run signals. */
+interface NotebookRunHandlers {
+  scheduled(cell: RunCellLike): void;
+  executed(args: RunEndArgs): void;
+  cleared(cell: RunCellLike): void;
+}
+
+/** Each recorded notebook's run handlers, by its document model. */
+type RunRegistry = Map<unknown, NotebookRunHandlers>;
 
 /**
  * Records a completed save once the saved file has been read back. A read that fails, by
@@ -172,6 +253,8 @@ function recordNotebook(
   context: DocumentContextLike<SharedNotebookLike>,
   readSavedText: JupyterDocumentsDeps['readSavedText'],
   time: TimeKeystroke,
+  runRegistry: RunRegistry,
+  onNotRecorded: JupyterDocumentsDeps['onNotRecorded'],
 ): DocumentRecorder | null {
   const wiring = route.session.notebooks;
   const cells = snapshotCells(shared);
@@ -232,6 +315,53 @@ function recordNotebook(
           wiring.selectionChanged(route.path, cellId, selection),
         );
 
+  // Cell runs. The model of each cell that was run, by id, to read its state if its runs are
+  // abandoned.
+  const runModels = new Map<string, unknown>();
+  const reportRun = (cellId: string, problem: string): void =>
+    onNotRecorded?.(serverPath, `a run of cell ${cellId} was not recorded: ${problem}`);
+  const abandonRuns = (): void => {
+    const stateOf = (cellId: string): CellRunState => cellRunState(runModels.get(cellId));
+    for (const { cellId, problem } of wiring.runsAbandoned(route.path, stateOf)) {
+      reportRun(cellId, problem);
+    }
+  };
+  // "Clear All Outputs" reports each cell in turn, synchronously: one event for all of them.
+  let cleared: string[] = [];
+  const flushCleared = (): void => {
+    if (cleared.length === 0) return;
+    const cellIds = cleared;
+    cleared = [];
+    wiring.outputsCleared(route.path, cellIds);
+  };
+  runRegistry.set(context.model, {
+    scheduled(cell): void {
+      runModels.set(cell.model.id, cell.model);
+      wiring.runScheduled(route.path, cell.model.id, cell.model.sharedModel.getSource());
+    },
+    executed({ cell, success, error }): void {
+      const errorName = error?.errorName;
+      const end: RunEnd = {
+        kind: 'executed',
+        success,
+        ...(typeof errorName === 'string' ? { errorName } : {}),
+      };
+      const problem = wiring.runEnded(route.path, cell.model.id, end, cellRunState(cell.model));
+      if (problem !== null) reportRun(cell.model.id, problem);
+    },
+    cleared(cell): void {
+      if (cleared.length === 0) queueMicrotask(flushCleared);
+      cleared.push(cell.model.id);
+    },
+  });
+
+  const kernel = context.sessionContext;
+  const onKernelStatus = (_: unknown, status: string): void => {
+    if (RUN_ENDING_STATUSES.has(status)) abandonRuns();
+  };
+  kernel?.statusChanged.connect(onKernelStatus);
+  kernel?.kernelChanged.connect(abandonRuns);
+
   return {
     close(): void {
       shared.changed.disconnect(onNotebookChanged);
@@ -240,6 +370,11 @@ function recordNotebook(
       unwatchSelections?.();
       for (const [cell, slot] of cellSlots) cell.changed.disconnect(slot);
       cellSlots.clear();
+      runRegistry.delete(context.model);
+      kernel?.statusChanged.disconnect(onKernelStatus);
+      kernel?.kernelChanged.disconnect(abandonRuns);
+      flushCleared();
+      abandonRuns();
       wiring.closed(route.path);
     },
   };
@@ -374,11 +509,32 @@ export function connectJupyterDocuments(deps: JupyterDocumentsDeps): Disposable 
     deps.onNotRecorded?.(context.path, COLLABORATION_REASON);
     return true;
   };
+  const runRegistry: RunRegistry = new Map();
   const notebooks = new ContextRecorders<SharedNotebookLike>((context, shared) => {
     const route = routePath(context.path, deps.sessions());
     if (route === null || refused(context)) return null;
-    return recordNotebook(route, context.path, shared, context, deps.readSavedText, time);
+    return recordNotebook(
+      route,
+      context.path,
+      shared,
+      context,
+      deps.readSavedText,
+      time,
+      runRegistry,
+      deps.onNotRecorded,
+    );
   });
+
+  // NotebookActions reports runs in every notebook; each goes to its notebook's recorder.
+  const onScheduled = (_: unknown, args: RunArgs): void =>
+    runRegistry.get(args.notebook.model)?.scheduled(args.cell);
+  const onExecuted = (_: unknown, args: RunEndArgs): void =>
+    runRegistry.get(args.notebook.model)?.executed(args);
+  const onOutputCleared = (_: unknown, args: RunArgs): void =>
+    runRegistry.get(args.notebook.model)?.cleared(args.cell);
+  deps.runs?.executionScheduled.connect(onScheduled);
+  deps.runs?.executed.connect(onExecuted);
+  deps.runs?.outputCleared.connect(onOutputCleared);
   const files = new ContextRecorders<SharedFileLike>((context, shared) => {
     if (isNotebookPath(context.path)) return null;
     const route = routePath(context.path, deps.sessions());
@@ -400,6 +556,9 @@ export function connectJupyterDocuments(deps: JupyterDocumentsDeps): Disposable 
     dispose(): void {
       deps.notebooks.widgetAdded.disconnect(onNotebookAdded);
       deps.editors.widgetAdded.disconnect(onEditorAdded);
+      deps.runs?.executionScheduled.disconnect(onScheduled);
+      deps.runs?.executed.disconnect(onExecuted);
+      deps.runs?.outputCleared.disconnect(onOutputCleared);
       notebooks.dispose();
       files.dispose();
     },

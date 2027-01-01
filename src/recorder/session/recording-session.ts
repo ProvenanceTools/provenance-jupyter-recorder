@@ -177,6 +177,11 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // Document events that arrive after the session ended (a late signal while the page
   // closes) are dropped instead of reaching a disposed writer.
   const emitWhileOpen: SessionHost['emit'] = (kind, data) => (ended ? null : host.emit(kind, data));
+  // Cell runs use the envelope's clock for started_t. With the policy's cell_execute off they
+  // are not tracked at all, so no output is ever digested.
+  const runs = capturePolicy.cell_execute
+    ? { elapsedMs: () => Math.max(0, Math.round(deps.clock.now() - host.tStartMs)) }
+    : null;
   // Every edit goes through the paste correlator: a paste is recorded as exactly one event.
   const paste = new PasteCorrelator(() => deps.clock.now());
   const reconciler = startPasteReconciler({
@@ -189,7 +194,7 @@ export async function startRecordingSession(deps: StartSessionDeps): Promise<Rec
   // As in VS Code: one scope and one registry per session, shared by every wiring.
   const scope = scopeFromManifest(deps.manifest);
   const expected = new ExpectedContentRegistry(scope);
-  const notebooks = new NotebookWiring({ emit: emitDocument }, expected);
+  const notebooks = new NotebookWiring({ emit: emitDocument }, expected, runs);
   const files = new FileWiring({ emit: emitDocument }, expected);
 
   return {
