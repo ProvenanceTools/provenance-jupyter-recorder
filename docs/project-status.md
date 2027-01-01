@@ -82,12 +82,12 @@ and each needs its branch updated against `scaffold/initial` before it merges.
 
 | Task | Work | Status |
 | --- | --- | --- |
-| 1 | Record decisions | Done, except 18 (several tabs), which waits on the project lead |
+| 1 | Record decisions | Done; 18 (several tabs) decided 2026-12-31: A′ |
 | 2 | Monorepo changes: `jupyterlab` editor value, notebook format, hash vectors, check 8, key-management wording | Waiting on the monorepo owner |
 | 3 | Real build | **Done**, in PRs #2 to #5; blockers B4 to B6 resolved |
 | 4 | Activation, session lifecycle, log writing through the server | **Done**, in PR #6 |
 | 5 | Text files, then the notebook view | **Done**, in PR #48; notebooks need B1 and B2 before students use them |
-| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0, 6.2, 6.3 and 6.4 done; 6.1 waits on decision 18 |
+| 6 | Paste, external changes (`watchdog`), focus, heartbeats | In progress: 6.0, 6.2, 6.3 and 6.4 done; 6.1 is unblocked (decision 18: A′) |
 | 7 | Checkpoints, recovery, rolling seal, auto-save on cell run | In progress: 7.1, 7.2, 7.7 and 7.8 done; 7.4's hash in #91; the rolling seal is next (due 2027-01-04) |
 | 8 | Terminal, git, peer witnessing, identity, enrollment | In progress: 8.1 and 8.5 done (8.1: `terminal.open` in #85, `terminal.command` for bash in #109 to #111); 8.4's store (#90) merged |
 | 9 | Real tests in Data 100, 101 and 102; release; guides; local demo | After Task 8, with check 8 deployed |
@@ -97,7 +97,7 @@ and each needs its branch updated against `scaffold/initial` before it merges.
 
 - [x] Merge the code stack (#5, #6, #48) and the decisions PR (#50).
 - [ ] Send [`monorepo-owner-requests.md`](monorepo-owner-requests.md) to the monorepo owner.
-- [ ] Ask the project lead about decision 18 (several tabs).
+- [x] Decision 18 (several tabs): the project owner chose A′, 2026-12-31.
 - [x] The project lead confirmed the line-ending finding (jupyterlab/jupyterlab#14715), 2026-12-04.
 - [ ] Email Data 100 at `data100.instructors@berkeley.edu`.
 - [ ] Find contacts for Data 101 and Data 102.
@@ -151,7 +151,6 @@ and each needs its branch updated against `scaffold/initial` before it merges.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| **18** | **Several browser tabs on one assignment: needs the project lead. Blocks 6.1, 7.3, 7.5 and 7.6** | One tab owns the session, the others forward their events to it. See "Several tabs" in `docs/team-tasks.md` (#32) |
 | 5 | Fix VS Code's own notebook gap | Separate work; blocks nothing here |
 
 ## Questions

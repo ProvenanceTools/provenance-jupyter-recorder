@@ -405,6 +405,7 @@ drive-letter case problem that otherwise fails every suite.
 9. **Honeypot matching (declined 2026-12-27):** the project leaders declined it, because another
    extension already does honeypot detection. Nothing about honeypots is built.
 
-Decisions 10 to 19 are recorded in `docs/plans/2026-10-30-plan.md`. Apart from 5 above, the only
-one still open is **18, the same assignment in several browser tabs**, which needs the project lead; see
-"Several tabs" in `docs/team-tasks.md`.
+Decisions 10 to 19 are recorded in `docs/plans/2026-10-30-plan.md`. Only 5 above is still open.
+Decision 18, the same assignment in several browser tabs, was decided on 2026-12-31: one tab owns
+the session and the others forward their events to it (A′); see "Several tabs" in
+`docs/team-tasks.md`.
