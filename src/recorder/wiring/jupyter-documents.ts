@@ -26,16 +26,23 @@
  * document is not recorded at all, and `onNotRecorded` says why. Checked in JupyterLab 4.5.0 with
  * and without `jupyter-collaboration` 4.4.2.
  *
- * Known gap, for Task 6.4: when JupyterLab reloads a file changed on disk, the reload arrives as
- * ordinary shared-model changes, so it is recorded as doc.change, not fs.external_change.
+ * When the tab loads its file's disk version (Revert, Reload from Disk, restoring a
+ * checkpoint), the replacement is recorded as one fs.external_change, not as a doc.change, and
+ * the save that a dialog Revert finishes is not recorded: nothing was written
+ * (`watch/reload-checker.ts`, Task 6.4).
+ *
+ * A text file is recorded with the line endings JupyterLab saves it with, read from its context
+ * when it loads and when it reverts (`events/line-endings.ts`).
  */
 
 import type { CellType, CellSource } from '../../notebook/text-view';
 import type { RunEnd } from '../events/cell-execute-payloads';
 import { normalizeDelta } from '../events/doc-events';
+import { lineEndingOf } from '../events/line-endings';
 import { untimed, type TimeKeystroke } from '../perf/keystroke-timing';
 import type { RecordingSession } from '../session/recording-session';
 import { routePath, type Route } from '../session/session-router';
+import { replacesAllCells, trackReverts } from '../watch/reload-checker';
 import type { CellRunState } from './notebook-wiring';
 import {
   watchCellSelections,
@@ -123,6 +130,8 @@ export interface DocumentContextLike<M> {
   };
   readonly saveState: SignalLike<'started' | 'completed' | 'failed'>;
   readonly pathChanged: SignalLike<string>;
+  /** Loads the disk version into the tab. Wrapped while the document is recorded. */
+  revert?: () => Promise<void>;
 }
 
 export interface DocumentWidgetLike<M> {
@@ -274,17 +283,26 @@ function recordNotebook(
     shared.cells.forEach(watchCell);
   };
   syncCellWatchers();
+  const reverts = trackReverts(context);
 
   const onNotebookChanged = (_: unknown, change: { cellsChange?: unknown }): void => {
     if (change.cellsChange === undefined || change.cellsChange === null) return;
     const next = snapshotCells(shared);
-    if (next !== null) wiring.cellsChanged(route.path, next);
+    if (next !== null) {
+      // Every cell replaced while reverting: the disk version arriving.
+      if (reverts.reverting && replacesAllCells(new Set(cellSlots.keys()), shared.cells)) {
+        wiring.reverted(route.path, next);
+      } else {
+        wiring.cellsChanged(route.path, next);
+      }
+    }
     syncCellWatchers();
   };
   shared.changed.connect(onNotebookChanged);
 
   const onSaveState = (_: unknown, state: 'started' | 'completed' | 'failed'): void => {
-    if (state !== 'completed') return;
+    if (state === 'started') reverts.saveStarted();
+    if (state !== 'completed' || reverts.revertedDuringSave()) return;
     recordSave(readSavedText(serverPath), (text) => wiring.saved(route.path, text));
   };
   context.saveState.connect(onSaveState);
@@ -348,6 +366,7 @@ function recordNotebook(
     close(): void {
       shared.changed.disconnect(onNotebookChanged);
       context.saveState.disconnect(onSaveState);
+      reverts.dispose();
       unwatchSelections?.();
       for (const [cell, slot] of cellSlots) cell.changed.disconnect(slot);
       cellSlots.clear();
@@ -372,7 +391,8 @@ function recordFile(
   const wiring = route.session.files;
   const initial = shared.getSource();
   if (typeof initial !== 'string') return null;
-  wiring.opened(route.path, initial);
+  wiring.opened(route.path, initial, lineEndingOf(context));
+  const reverts = trackReverts(context);
 
   const onChanged = (_: unknown, change: unknown): void => {
     const delta = sourceChangeOf(change);
@@ -380,13 +400,18 @@ function recordFile(
     time(() => {
       const current = shared.getSource();
       if (typeof current !== 'string') return;
-      wiring.sourceChanged(route.path, normalizeDelta(delta), current);
+      const ops = normalizeDelta(delta);
+      if (reverts.reverting && wiring.reverted(route.path, ops, current, lineEndingOf(context))) {
+        return;
+      }
+      wiring.sourceChanged(route.path, ops, current);
     });
   };
   shared.changed.connect(onChanged);
 
   const onSaveState = (_: unknown, state: 'started' | 'completed' | 'failed'): void => {
-    if (state !== 'completed') return;
+    if (state === 'started') reverts.saveStarted();
+    if (state !== 'completed' || reverts.revertedDuringSave()) return;
     recordSave(readSavedText(serverPath), (text) => wiring.saved(route.path, text));
   };
   context.saveState.connect(onSaveState);
@@ -401,6 +426,7 @@ function recordFile(
     close(): void {
       shared.changed.disconnect(onChanged);
       context.saveState.disconnect(onSaveState);
+      reverts.dispose();
       unwatchSelections?.();
       wiring.closed(route.path);
     },

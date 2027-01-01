@@ -3,6 +3,7 @@ lib/
 vendor/
 provjup/labextension/
 tests/conformance/fixtures/
+tests/recorder/watch/fixtures/
 package-lock.json
 __pycache__/
 .pytest_cache/

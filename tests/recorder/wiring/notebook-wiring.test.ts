@@ -10,7 +10,8 @@ import type { DocChangePayload, HashedEnvelope } from '../../../src/core/index';
 import { textView, type CellSource } from '../../../src/notebook/text-view';
 import { createSessionHost } from '../../../src/recorder/session/session-host';
 import { MAX_INLINE_BYTES, NotebookWiring } from '../../../src/recorder/wiring/notebook-wiring';
-import { applyDeltas } from '../../support/replay';
+import { ExpectedContentRegistry } from '../../../src/recorder/watch/expected-content';
+import { applyDeltas, saveChecks } from '../../support/replay';
 
 function setup() {
   const clock = new FixedClock(0, new Date('2026-11-13T00:00:00.000Z'));
@@ -199,7 +200,7 @@ describe('NotebookWiring: cell runs', () => {
     const entries: HashedEnvelope[] = [];
     const host = createSessionHost({ sessionId: 's', clock, onEntry: (e) => entries.push(e) });
     const runs = recordRuns ? { elapsedMs: () => clock.now() } : null;
-    const wiring = new NotebookWiring(host, runs);
+    const wiring = new NotebookWiring(host, null, runs);
     wiring.opened('hw.ipynb', cells);
     entries.length = 0;
     return { clock, entries, wiring };
@@ -312,5 +313,61 @@ describe('NotebookWiring: cell runs', () => {
     wiring.closed('hw.ipynb');
     wiring.runEnded('hw.ipynb', 'a', ok, { executionCount: 1, outputs: [] });
     expect(entries.map((e) => e.kind)).toEqual(['doc.close']);
+  });
+});
+
+describe('NotebookWiring and the expected content', () => {
+  it('remembers the view a reviewed notebook opened and closed with', () => {
+    const expected = new ExpectedContentRegistry({
+      track: ['nb.ipynb'],
+      ignore: [],
+      attachments: [],
+    });
+    const host = createSessionHost({ sessionId: 's', clock: new FixedClock(), onEntry: () => {} });
+    const wiring = new NotebookWiring(host, expected);
+    wiring.opened('nb.ipynb', cells);
+    expect(expected.get('nb.ipynb')?.content).toBe(textView(cells));
+    wiring.sourceChanged('nb.ipynb', 'a', [{ retain: 5 }, { insert: '0' }], 'x = 10');
+    wiring.closed('nb.ipynb');
+    expect(expected.get('nb.ipynb')?.content).toBe(
+      textView([{ ...cells[0]!, source: 'x = 10' }, cells[1]!]),
+    );
+  });
+});
+
+describe('NotebookWiring: a change on disk while the notebook is open (Task 6.4)', () => {
+  it('records Overwrite in views, and the save replays to its hash', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells);
+    wiring.sourceChanged('hw.ipynb', 'a', [{ retain: 5 }, { insert: '0' }], 'x = 10');
+    const tab = [{ ...cells[0]!, source: 'x = 10' }, cells[1]!];
+    const disk = textView([{ ...cells[0]!, source: 'x = 99' }, cells[1]!]);
+    wiring.diskChanged('hw.ipynb', disk);
+    wiring.saved('hw.ipynb', savedJson(tab));
+    expect(entries.map((e) => e.kind)).toEqual([
+      'doc.open',
+      'doc.change',
+      'fs.external_change',
+      'doc.open',
+      'doc.save',
+    ]);
+    expect(entries[2]!.data).toMatchObject({
+      old_hash: sha256Hex(textView(tab)),
+      new_hash: sha256Hex(disk),
+      new_content: disk,
+    });
+    expect(saveChecks(entries, 'hw.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a disk version the tab never took after doc.close', () => {
+    const { entries, wiring } = setup();
+    wiring.opened('hw.ipynb', cells);
+    wiring.diskChanged('hw.ipynb', null);
+    wiring.closed('hw.ipynb');
+    expect(entries.map((e) => e.kind)).toEqual(['doc.open', 'doc.close', 'fs.external_change']);
+    expect(entries[2]!.data).toMatchObject({
+      operation: 'delete',
+      old_hash: sha256Hex(textView(cells)),
+    });
   });
 });

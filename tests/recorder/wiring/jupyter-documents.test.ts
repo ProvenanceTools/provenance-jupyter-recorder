@@ -32,7 +32,7 @@ import {
 } from '../../support/fake-jupyter';
 import type { TimeKeystroke } from '../../../src/recorder/perf/keystroke-timing';
 import { signedManifest, testKey } from '../../support/manifests';
-import { applyDeltas } from '../../support/replay';
+import { applyDeltas, saveChecks } from '../../support/replay';
 
 const noTimers: Timers = { setInterval: () => 0, clearInterval: () => undefined };
 let manifest: Manifest;
@@ -272,6 +272,25 @@ describe('connectJupyterDocuments: text files', () => {
     expect(kinds(entries).filter((k) => k === 'doc.change')).toHaveLength(13);
     expect(replay(entries, 'util.py')).toBe('def f():\n    return 1\n');
     expect(kinds(await env.log(0))).toEqual(['session.start']);
+  });
+
+  it('records a CRLF file with the line endings its context saves it with', async () => {
+    const env = await setup();
+    // JupyterLab's context loaded `x = 1\r\n` as `x = 1\n`, and remembers the ending.
+    const file = new FakeFile('x = 1\n');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    (context as unknown as { _lineEnding: string })._lineEnding = '\r\n';
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    file.edit([{ retain: 6 }, { insert: 'y = 2\n' }]);
+    env.saved.set('data100/hw1/util.py', 'x = 1\r\ny = 2\r\n');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'doc.change', 'doc.save']);
+    expect(replay(entries, 'util.py')).toBe('x = 1\r\ny = 2\r\n');
+    expect(saveChecks(entries, 'util.py', sha256Hex)).toEqual([true]);
   });
 
   it('still records a save when reading the saved file fails', async () => {
@@ -652,5 +671,148 @@ describe('connectJupyterDocuments: cell runs (Task 10)', () => {
     expect(env.runs.outputCleared.listeners).toBe(0);
     expect(kernel.statusChanged.listeners).toBe(0);
     expect(kernel.kernelChanged.listeners).toBe(0);
+  });
+});
+
+describe('connectJupyterDocuments: the tab loads its disk version (Task 6.4)', () => {
+  const nbJson = (cells: { id: string; cell_type: string; source: string }[]): string =>
+    JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells });
+
+  async function openNotebook(env: Awaited<ReturnType<typeof setup>>) {
+    const cells = [new FakeCell('a', 'code', 'x = 1'), new FakeCell('b', 'markdown', '## Q1')];
+    const notebook = new FakeNotebook(cells);
+    const context = new FakeContext<SharedNotebookLike>('data100/hw1/hw1.ipynb', notebook);
+    const widget = new FakeWidget(context);
+    env.notebooks.add(widget);
+    await context.load();
+    return { cells, notebook, context, widget };
+  }
+
+  it('records a notebook Revert as one fs.external_change, and the log replays to its saves', async () => {
+    const env = await setup();
+    const { cells, notebook, context } = await openNotebook(env);
+    cells[0]!.edit([{ retain: 5 }, { insert: '0' }]);
+    const tabView = textView([
+      { id: 'a', cell_type: 'code', source: 'x = 10' },
+      { id: 'b', cell_type: 'markdown', source: '## Q1' },
+    ]);
+    const disk = [
+      { id: 'a', cell_type: 'code' as const, source: 'x = 2' },
+      { id: 'c', cell_type: 'code' as const, source: 'print(x)' },
+    ];
+    // Every cell is a new object after a load, as with JupyterLab's fromJSON.
+    context.loadsOnRevert = () =>
+      notebook.setCells(disk.map((c) => new FakeCell(c.id, c.cell_type, c.source)));
+    await context.revert!();
+    notebook.cells[1]!.edit([{ retain: 8 }, { insert: '!' }]);
+    const after = [disk[0]!, { ...disk[1]!, source: 'print(x)!' }];
+    env.saved.set('data100/hw1/hw1.ipynb', nbJson(after));
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual([
+      'session.start',
+      'doc.open',
+      'doc.change',
+      'fs.external_change',
+      'doc.change',
+      'doc.save',
+    ]);
+    expect(entries[3]!.data).toMatchObject({
+      path: 'hw1.ipynb',
+      operation: 'modify',
+      old_hash: sha256Hex(tabView),
+      new_hash: sha256Hex(textView(disk)),
+      new_content: textView(disk),
+    });
+    expect(saveChecks(entries, 'hw1.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('does not record the save that a dialog Revert finishes: nothing was written', async () => {
+    const env = await setup();
+    const { notebook, context } = await openNotebook(env);
+    context.loadsOnRevert = () => notebook.setCells([new FakeCell('a', 'code', 'from disk')]);
+    context.saveState.emit('started');
+    await context.revert!();
+    context.saveState.emit('completed');
+    await flush();
+    // The next real save is recorded again.
+    env.saved.set(
+      'data100/hw1/hw1.ipynb',
+      nbJson([{ id: 'a', cell_type: 'code', source: 'from disk' }]),
+    );
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'fs.external_change', 'doc.save']);
+    expect(saveChecks(entries, 'hw1.ipynb', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a text file Revert as one fs.external_change, then edits against the disk text', async () => {
+    const env = await setup();
+    const file = new FakeFile('tab text\n');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    context.loadsOnRevert = () => file.setSource('disk text\n');
+    await context.revert!();
+    file.edit([{ retain: 10 }, { insert: 'more' }]);
+    env.saved.set('data100/hw1/util.py', 'disk text\nmore');
+    context.saveState.emit('started');
+    context.saveState.emit('completed');
+    await flush();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual([
+      'session.start',
+      'doc.open',
+      'fs.external_change',
+      'doc.change',
+      'doc.save',
+    ]);
+    expect(entries[2]!.data).toMatchObject({
+      old_hash: sha256Hex('tab text\n'),
+      new_hash: sha256Hex('disk text\n'),
+    });
+    expect(saveChecks(entries, 'util.py', sha256Hex)).toEqual([true]);
+  });
+
+  it('records a whole-text replacement outside a revert as the student’s edit', async () => {
+    const env = await setup();
+    const file = new FakeFile('old');
+    const context = new FakeContext<SharedFileLike>('data100/hw1/util.py', file);
+    env.editors.add(new FakeWidget(context));
+    await context.load();
+    file.setSource('pasted over everything');
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open', 'doc.change']);
+  });
+
+  it('records nothing when the disk version is what the tab already had', async () => {
+    const env = await setup();
+    const { cells, notebook, context } = await openNotebook(env);
+    context.loadsOnRevert = () =>
+      notebook.setCells(cells.map((c) => new FakeCell(c.id, c.cell_type, c.getSource())));
+    await context.revert!();
+
+    const entries = await env.log();
+    expect(kinds(entries)).toEqual(['session.start', 'doc.open']);
+  });
+
+  it('puts the context’s own revert back when the document closes', async () => {
+    const env = await setup();
+    const { context, widget } = await openNotebook(env);
+    const own = (context as { revert?: unknown }).revert;
+    expect(own).toBeTypeOf('function');
+    widget.close();
+    expect(context.revert).not.toBe(own);
+    // The fake's own arrow is restored: calling it records nothing.
+    await context.revert!();
+    expect(kinds(await env.log())).toEqual(['session.start', 'doc.open', 'doc.close']);
   });
 });

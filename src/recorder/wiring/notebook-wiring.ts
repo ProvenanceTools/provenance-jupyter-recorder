@@ -16,9 +16,21 @@
  * Not here, by design:
  * - paste, selection, focus and heartbeat events: their own modules, in Task 6;
  * - session.start / session.end: the session lifecycle, in Task 4.
+ *
+ * `expected`, when given, is told the view each notebook opens and closes with, so a change on
+ * disk after the tab closes is compared with what the log last showed (`watch/fs-watcher.ts`).
+ *
+ * A change on disk while the notebook is open is held, and recorded when the tab takes the disk
+ * version: when the tab reverts, at an Overwrite save, or when the tab closes (Task 6.4,
+ * `watch/reload-checker.ts` and `watch/save-time-checker.ts`).
  */
 
-import { sha256Hex, type CellOutputProblem, type DocChangeDelta } from '../../core/index';
+import {
+  sha256Hex,
+  type CellOutputProblem,
+  type DocChangeDelta,
+  type DocOpenPayload,
+} from '../../core/index';
 import {
   cellListDeltas,
   applySourceOps,
@@ -36,6 +48,13 @@ import {
 import { docOpenPayload } from '../events/doc-events';
 import { selectionChangePayload, type EditorSelection } from '../events/selection-payloads';
 import type { SessionHost } from '../session/session-host';
+import {
+  recordDiskAfterClose,
+  tabToDiskChange,
+  TabDiskState,
+} from '../watch/external-change-coordinator';
+import { rememberContent, type ExpectedContentRegistry } from '../watch/expected-content';
+import { recordSave } from '../watch/save-time-checker';
 
 export { MAX_INLINE_BYTES } from '../events/doc-events';
 
@@ -69,6 +88,8 @@ interface PendingRun {
 interface OpenNotebook {
   cells: CellSource[];
   map: OffsetMap;
+  /** The notebook's disk version, as the tab last saw it, and any change it has not taken. */
+  disk: TabDiskState;
   /** Runs scheduled and not yet ended, oldest first. */
   runs: PendingRun[];
 }
@@ -78,6 +99,7 @@ export class NotebookWiring {
 
   constructor(
     private readonly host: Pick<SessionHost, 'emit'>,
+    private readonly expected: ExpectedContentRegistry | null = null,
     private readonly runs: RunRecording | null = null,
   ) {}
 
@@ -92,9 +114,15 @@ export class NotebookWiring {
     if (problem !== null) return { ok: false, reason: problem };
 
     const copy = cells.map((cell) => ({ ...cell }));
-    this.open.set(path, { cells: copy, map: new OffsetMap(copy), runs: [] });
-
-    this.host.emit('doc.open', docOpenPayload(path, textView(copy)));
+    const view = textView(copy);
+    this.open.set(path, {
+      cells: copy,
+      map: new OffsetMap(copy),
+      disk: new TabDiskState(sha256Hex(view)),
+      runs: [],
+    });
+    rememberContent(this.expected, path, view);
+    this.host.emit('doc.open', this.openPayload(path, view));
     return { ok: true };
   }
 
@@ -169,8 +197,34 @@ export class NotebookWiring {
     const notebook = this.open.get(path);
     if (notebook === undefined) return;
     const saved = savedText === null ? null : viewOfSavedNotebook(savedText);
-    const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(textView(notebook.cells));
-    this.host.emit('doc.save', { path, sha256 });
+    const view = textView(notebook.cells);
+    const sha256 = saved?.ok === true ? saved.sha256 : sha256Hex(view);
+    recordSave(this.host, path, view, sha256, notebook.disk, () => this.openPayload(path, view));
+  }
+
+  /**
+   * The tab loaded its disk version, replacing every cell: recorded as one fs.external_change
+   * from the tab's view to the new one, never as a doc.change. `cells` is the new full list. A
+   * list without unique ids is not recorded, as at open.
+   */
+  reverted(path: string, cells: readonly CellSource[]): void {
+    const notebook = this.open.get(path);
+    if (notebook === undefined || checkCells(cells) !== null) return;
+    const next = cells.map((cell) => ({ ...cell }));
+    const view = textView(next);
+    const change = tabToDiskChange(path, textView(notebook.cells), { content: view });
+    notebook.cells = next;
+    notebook.map.reset(next);
+    notebook.disk.settled(sha256Hex(view));
+    if (change !== null) this.host.emit('fs.external_change', change);
+  }
+
+  /**
+   * The watcher found the notebook changed on disk while open. `view` is the view of the disk
+   * version, or `null` if the file was deleted.
+   */
+  diskChanged(path: string, view: string | null): void {
+    this.open.get(path)?.disk.saw({ content: view });
   }
 
   /**
@@ -227,8 +281,18 @@ export class NotebookWiring {
 
   /** Runs still pending are dropped: call `runsAbandoned` first to record them. */
   closed(path: string): void {
-    if (!this.open.delete(path)) return;
+    const notebook = this.open.get(path);
+    if (notebook === undefined) return;
+    this.open.delete(path);
+    const view = textView(notebook.cells);
+    rememberContent(this.expected, path, view);
     this.host.emit('doc.close', { path });
+    recordDiskAfterClose(this.host, this.expected, path, view, notebook.disk);
+  }
+
+  /** The notebook's doc.open: at open, and to re-anchor the analyzer after an Overwrite. */
+  private openPayload(path: string, view: string): DocOpenPayload {
+    return docOpenPayload(path, view);
   }
 
   private emitRun(
@@ -253,7 +317,8 @@ export class NotebookWiring {
 
   private emitChange(path: string, deltas: DocChangeDelta[]): void {
     if (deltas.length === 0) return;
-    // `source` is always 'typed' until paste reconciliation lands (Task 6), as in VS Code.
+    // Recorded as typed; the session's paste correlator (paste-assembly.ts) decides whether it
+    // is really a paste, and records it as one.
     this.host.emit('doc.change', { path, deltas, source: 'typed' });
   }
 }
