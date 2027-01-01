@@ -20,13 +20,16 @@ export function resolveOwnerRoot(path: string, roots: readonly string[]): string
   return best;
 }
 
-export interface Route {
-  session: RecordingSession;
+export interface Route<S = RecordingSession> {
+  session: S;
   /** Path relative to the session's assignment root, as written into the log. */
   path: string;
 }
 
-export function routePath(path: string, sessions: readonly RecordingSession[]): Route | null {
+export function routePath<S extends { readonly root: string } = RecordingSession>(
+  path: string,
+  sessions: readonly S[],
+): Route<S> | null {
   const root = resolveOwnerRoot(
     path,
     sessions.map((s) => s.root),

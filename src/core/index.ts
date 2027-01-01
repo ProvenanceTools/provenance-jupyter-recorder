@@ -36,6 +36,8 @@ export {
   validateMetaShape,
   signCheckpoint,
   verifyCheckpoint,
+  scopeFromManifest,
+  resolvePathRole,
 } from '@provenance/log-core';
 
 export type {
@@ -50,9 +52,13 @@ export type {
   DocChangeDelta,
   DocSavePayload,
   DocClosePayload,
+  PastePayload,
+  PasteAnomalyPayload,
   SelectionChangePayload,
   FocusChangePayload,
   ExtSnapshotPayload,
+  TerminalOpenPayload,
+  TerminalCommandPayload,
   Position,
   Range,
   Manifest,
@@ -65,4 +71,6 @@ export type {
   SessionStartPayload,
   SessionFileScope,
   BufferPolicyConfig,
+  FsExternalChangePayload,
+  ResolvedScope,
 } from '@provenance/log-core';
