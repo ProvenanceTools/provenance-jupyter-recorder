@@ -260,7 +260,11 @@ assignment are rare; under A′ they fall back to two sessions, which are valid 
   saying which tab an edit came from, so replay can't separate two diverging copies. How to
   represent this: the plan (2026-12-31) is a tab id on every document event, so the analyzer
   replays and shows each copy separately (`hw1.ipynb (tab 1)`, `(tab 2)`), switching by time.
-  That is a format change, asked as request 22 in `monorepo-owner-requests.md`.
+  That is a format change, asked as request 22 in `monorepo-owner-requests.md`. **The owner
+  accepted the data model (2026-12-31)** with four changes: Revert re-anchors the copy, another
+  tab's save is a `doc.save { tab }` and not an external change, `tab_seq` on every forwarded
+  event, and the tab's copy hash on `doc.save_conflict`. 7.6 must not reach students until the
+  analyzer's phase 1 (check 7 per copy, save attribution, duplicate removal) is live.
 - **A frozen owner.** A browser can freeze a hidden tab that still holds the lock. A forwarding
   tab that gets no acknowledgements for a few seconds takes the lock (`steal`), which ends that
   session and starts a linked one. Needs testing in Chrome, Firefox and Safari.
