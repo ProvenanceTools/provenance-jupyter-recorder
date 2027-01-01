@@ -83,6 +83,9 @@ class FileState:
     path: str
     status: Status
     sha256: str | None = None
+    # A present file's path with every link resolved, relative to the folder, `/`-separated. The
+    # seal drops a file named twice under two spellings, as VS Code's does by real path.
+    real: str | None = None
 
 
 def _missing_or_unreadable(path: str, error: OSError) -> FileState:
@@ -108,7 +111,8 @@ def read_file(root: Path, real_root: str, relative: str) -> FileState:
                 digest.update(chunk)
     except OSError as error:
         return _missing_or_unreadable(relative, error)
-    return FileState(relative, "present", digest.hexdigest())
+    real_relative = Path(os.path.relpath(real, real_root)).as_posix()
+    return FileState(relative, "present", digest.hexdigest(), real_relative)
 
 
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
