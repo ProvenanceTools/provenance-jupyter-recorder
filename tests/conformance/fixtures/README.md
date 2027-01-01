@@ -5,5 +5,7 @@ monorepo. Never edit by hand.
 
 Exported from monorepo commit `fe3a290`.
 
-`extension-hash.json` is exported from monorepo PR #48 (`12b18c65`), which is not merged yet.
-Regenerate it with `make vectors` once #48 merges, and update the commit above.
+`extension-hash.json` is exported from `El20082/provenance` branch `provjup/integration`
+(`597d793c`), which merges monorepo PR #48 at `bc850c8d`. #48 is not merged into the monorepo yet.
+The file is identical to the copy first exported from `12b18c65`. Regenerate it with
+`make vectors` once #48 merges, and update the commit above.
